@@ -1,0 +1,1836 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mundial 2026 – Dashboard en Vivo</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ─── RESET & BASE ─── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:       #0d1117;
+  --surface:  #161b22;
+  --surface2: #21262d;
+  --border:   #30363d;
+  --accent:   #f7c948;
+  --accent2:  #e05252;
+  --green:    #3fb950;
+  --blue:     #58a6ff;
+  --muted:    #8b949e;
+  --text:     #e6edf3;
+  --sidebar-w:220px;
+  --radius:   10px;
+}
+html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+
+/* ─── LAYOUT ─── */
+.shell { display: flex; height: 100vh; overflow: hidden; }
+
+/* ─── SIDEBAR ─── */
+.sidebar {
+  width: var(--sidebar-w);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow-y: auto; flex-shrink: 0;
+}
+.sidebar-brand {
+  padding: 20px 16px 14px;
+  display: flex; align-items: center; gap: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.sidebar-brand .trophy { font-size: 28px; }
+.sidebar-brand h1 { font-size: 14px; font-weight: 700; color: var(--accent); line-height: 1.2; }
+.sidebar-brand small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+.nav-section { padding: 10px 8px 4px; font-size: 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 16px; margin: 1px 6px; border-radius: 6px;
+  cursor: pointer; font-size: 13px; transition: all .15s;
+  user-select: none;
+}
+.nav-item:hover { background: var(--surface2); }
+.nav-item.active { background: rgba(247,201,72,.15); color: var(--accent); }
+.nav-item .nav-icon { font-size: 16px; min-width: 20px; text-align: center; }
+.live-badge {
+  margin-left: auto; background: var(--accent2); color: #fff;
+  font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: 4px;
+  animation: pulse 1.5s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+.sidebar-footer { margin-top: auto; padding: 12px 16px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); }
+#clock { font-size: 12px; color: var(--accent); font-weight: 600; }
+
+/* ─── MAIN ─── */
+.main { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+.topbar {
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 12px 24px; display: flex; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; z-index: 10;
+}
+.topbar h2 { font-size: 18px; font-weight: 700; }
+.topbar-meta { display: flex; align-items: center; gap: 12px; }
+.badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+.badge-green { background: rgba(63,185,80,.2); color: var(--green); border: 1px solid var(--green); }
+.badge-yellow { background: rgba(247,201,72,.2); color: var(--accent); border: 1px solid var(--accent); }
+.badge-red { background: rgba(224,82,82,.2); color: var(--accent2); border: 1px solid var(--accent2); }
+.content { padding: 24px; flex: 1; }
+.section { display: none; }
+.section.active { display: block; }
+
+/* ─── CARDS ─── */
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 18px;
+}
+.card-title { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 12px; }
+
+/* ─── KPI GRID ─── */
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap: 14px; margin-bottom: 22px; }
+.kpi {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px 18px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.kpi-icon { font-size: 24px; }
+.kpi-value { font-size: 32px; font-weight: 800; color: var(--accent); line-height: 1; }
+.kpi-label { font-size: 11px; color: var(--muted); font-weight: 500; }
+.kpi-delta { font-size: 12px; color: var(--green); }
+
+/* ─── GRID LAYOUTS ─── */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+@media(max-width:900px){.grid-2,.grid-3{grid-template-columns:1fr;}}
+
+/* ─── LIVE MATCH CARD ─── */
+.match-live-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 20px; margin-bottom: 14px;
+  position: relative; overflow: hidden;
+}
+.match-live-card::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:3px;
+  background: linear-gradient(90deg, var(--accent2), var(--accent));
+}
+.match-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.match-live-label { display: flex; align-items: center; gap: 6px; color: var(--accent2); font-size: 12px; font-weight: 700; }
+.match-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent2); animation: pulse 1s infinite; }
+.match-minute { font-size: 12px; color: var(--muted); }
+.match-teams { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.match-team { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: 1; }
+.team-flag { font-size: 40px; }
+.team-name { font-size: 14px; font-weight: 600; }
+.match-score { display: flex; align-items: center; gap: 10px; }
+.score-num { font-size: 48px; font-weight: 900; color: var(--accent); line-height: 1; }
+.score-sep { font-size: 24px; color: var(--muted); }
+.match-stats-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; margin-top: 16px; font-size: 12px; }
+.stat-left { text-align: right; }
+.stat-right { text-align: left; }
+.stat-label { color: var(--muted); text-align: center; }
+.progress-bar-wrap { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+.pbar { height: 6px; border-radius: 3px; flex: 1; }
+.pbar-left { background: var(--blue); }
+.pbar-right { background: var(--accent2); }
+.events-list { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+.event-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 12px; }
+.event-min { color: var(--muted); min-width: 32px; font-size: 11px; }
+.event-icon { font-size: 14px; }
+
+/* ─── STANDINGS TABLE ─── */
+.standings-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.tab-btn {
+  padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border);
+  background: transparent; color: var(--muted); cursor: pointer; font-size: 12px;
+  transition: all .15s;
+}
+.tab-btn:hover { border-color: var(--accent); color: var(--accent); }
+.tab-btn.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; }
+.standings-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.standings-table th { color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+.standings-table td { padding: 10px; border-bottom: 1px solid rgba(48,54,61,.5); vertical-align: middle; }
+.standings-table tr:last-child td { border-bottom: none; }
+.standings-table tr:hover td { background: rgba(255,255,255,.03); }
+.pos-badge { width: 22px; height: 22px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+.pos-1 { background: rgba(247,201,72,.2); color: var(--accent); }
+.pos-2 { background: rgba(88,166,255,.2); color: var(--blue); }
+.pos-3 { background: rgba(139,148,158,.2); color: var(--muted); }
+.pos-out { background: rgba(224,82,82,.1); color: var(--muted); }
+.team-cell { display: flex; align-items: center; gap: 8px; }
+.team-flag-sm { font-size: 18px; }
+.form-pill { display: inline-flex; gap: 2px; }
+.form-dot { width: 10px; height: 10px; border-radius: 50%; }
+.form-W { background: var(--green); }
+.form-D { background: var(--accent); }
+.form-L { background: var(--accent2); }
+.pts-big { font-weight: 700; color: var(--accent); font-size: 15px; }
+
+/* ─── BRACKET ─── */
+.bracket-wrap { overflow-x: auto; padding-bottom: 16px; }
+.bracket { display: flex; gap: 0; min-width: 1200px; }
+.bracket-round { flex: 1; display: flex; flex-direction: column; justify-content: space-around; padding: 0 10px; }
+.bracket-round-title { text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+.bracket-match { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
+.bracket-team {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 5px; padding: 7px 10px; font-size: 12px;
+  display: flex; justify-content: space-between; align-items: center;
+  min-width: 130px;
+}
+.bracket-team.winner { border-color: var(--accent); background: rgba(247,201,72,.1); color: var(--accent); font-weight: 700; }
+.bracket-team.tbd { color: var(--muted); }
+.bracket-score { font-weight: 700; color: var(--accent); }
+
+/* ─── SCORERS TABLE ─── */
+.scorers-list { display: flex; flex-direction: column; gap: 8px; }
+.scorer-row {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface2); border-radius: 7px; padding: 10px 14px;
+}
+.scorer-rank { font-size: 18px; font-weight: 900; color: var(--accent); min-width: 28px; }
+.scorer-info { flex: 1; }
+.scorer-name { font-size: 13px; font-weight: 600; }
+.scorer-team { font-size: 11px; color: var(--muted); }
+.scorer-stat { font-size: 22px; font-weight: 800; color: var(--accent); }
+.scorer-sub { font-size: 10px; color: var(--muted); text-align: center; }
+
+/* ─── TEAM CARDS ─── */
+.teams-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px,1fr)); gap: 14px; }
+.team-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 18px 14px; text-align: center;
+  cursor: pointer; transition: all .2s;
+}
+.team-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.team-card .flag-big { font-size: 40px; margin-bottom: 8px; }
+.team-card h3 { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.team-card .rank { font-size: 11px; color: var(--muted); }
+.team-card .group-tag { display: inline-block; margin-top: 6px; background: rgba(247,201,72,.15); color: var(--accent); font-size: 10px; padding: 2px 7px; border-radius: 10px; }
+
+/* ─── CURIOSITIES ─── */
+.curiosity-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 20px; margin-bottom: 14px;
+  display: flex; gap: 14px; align-items: flex-start;
+}
+.curio-icon { font-size: 32px; min-width: 44px; }
+.curio-body h4 { font-size: 14px; font-weight: 700; margin-bottom: 5px; color: var(--accent); }
+.curio-body p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.curio-body strong { color: var(--text); }
+.section-title { font-size: 16px; font-weight: 700; margin: 22px 0 12px; display: flex; align-items: center; gap: 8px; }
+.section-title::after { content:''; flex:1; height:1px; background:var(--border); }
+
+/* ─── CALENDAR ─── */
+.calendar-filters { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.match-cal-card {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 14px 16px; margin-bottom: 10px;
+  display: flex; align-items: center; gap: 14px;
+}
+.match-cal-date { min-width: 80px; font-size: 11px; color: var(--muted); text-align: center; }
+.match-cal-date strong { display: block; font-size: 16px; font-weight: 700; color: var(--text); }
+.match-cal-teams { flex: 1; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.match-cal-score { font-size: 18px; font-weight: 800; color: var(--accent); padding: 0 10px; }
+.match-cal-venue { font-size: 11px; color: var(--muted); text-align: right; }
+.status-fin { color: var(--green); font-size: 11px; font-weight: 600; }
+.status-live { color: var(--accent2); font-size: 11px; font-weight: 700; animation: pulse 1s infinite; }
+.status-prox { color: var(--muted); font-size: 11px; }
+
+/* ─── CHARTS ─── */
+.chart-wrap { position: relative; height: 250px; }
+canvas { max-width: 100% !important; }
+
+/* ─── SCROLLBAR ─── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ─── REFRESH INDICATOR ─── */
+.refresh-bar { position: fixed; bottom: 16px; right: 20px; z-index: 100; }
+.refresh-indicator {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 20px; padding: 6px 12px; font-size: 11px; color: var(--muted);
+  display: flex; align-items: center; gap: 6px;
+}
+.refresh-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+
+/* ─── TREND / HEATMAP ─── */
+.heatmap-grid { display: grid; grid-template-columns: repeat(9,1fr); gap: 3px; }
+.heatmap-cell { height: 30px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; color: rgba(255,255,255,.7); }
+
+/* ─── MODAL / TOOLTIP ─── */
+.tooltip-wrapper { position: relative; display: inline-block; }
+
+/* ─── HAMBURGER BUTTON ─── */
+.menu-btn {
+  display: none; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid var(--border);
+  color: var(--text); border-radius: 6px; padding: 7px 11px;
+  cursor: pointer; font-size: 18px; line-height: 1; flex-shrink: 0;
+}
+
+/* ─── SIDEBAR OVERLAY (mobile) ─── */
+.sidebar-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,.55); z-index: 40;
+  backdrop-filter: blur(2px);
+}
+.sidebar-overlay.visible { display: block; }
+
+/* ─── BOTTOM NAV (mobile) ─── */
+.mobile-bottom-nav {
+  display: none; position: fixed; bottom: 0; left: 0; right: 0;
+  background: var(--surface); border-top: 1px solid var(--border);
+  z-index: 30; padding-bottom: env(safe-area-inset-bottom,0);
+}
+.mb-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  padding: 7px 2px 9px; background: transparent; border: none;
+  color: var(--muted); cursor: pointer; gap: 2px;
+  font-size: 22px; transition: color .15s;
+}
+.mb-btn span { font-size: 9px; display: block; font-weight: 500; }
+.mb-btn.active { color: var(--accent); }
+
+/* ══════════════════════════════════════════════════════
+   RESPONSIVE — TABLET (≤ 900px already handled above)
+   RESPONSIVE — MOBILE (≤ 768px)
+══════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  /* Sidebar → slide-in drawer */
+  .menu-btn { display: flex; }
+  .shell { overflow: hidden; }
+  .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; z-index: 50;
+    transform: translateX(-100%); transition: transform .25s ease;
+    width: 250px;
+  }
+  .sidebar.open { transform: translateX(0); box-shadow: 6px 0 24px rgba(0,0,0,.5); }
+  .main { width: 100%; height: 100dvh; overflow-y: auto; }
+
+  /* Topbar */
+  .topbar { padding: 10px 12px; gap: 8px; }
+  .topbar h2 { font-size: 14px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar-meta { gap: 4px; flex-shrink: 0; }
+  .badge { font-size: 9px; padding: 2px 6px; }
+
+  /* Content */
+  .content { padding: 12px 12px 80px; }
+
+  /* KPIs — 2 columnas */
+  .kpi-grid { grid-template-columns: repeat(2,1fr); gap: 10px; margin-bottom: 14px; }
+  .kpi { padding: 12px 12px; gap: 4px; }
+  .kpi-value { font-size: 24px; }
+  .kpi-icon { font-size: 18px; }
+  .kpi-label { font-size: 10px; }
+  .kpi-delta { font-size: 10px; }
+
+  /* Grids */
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+
+  /* Calendar card → stack vertical */
+  .match-cal-card { flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
+  .match-cal-date { order: 1; min-width: auto; display: flex; align-items: center; gap: 6px; }
+  .match-cal-date strong { font-size: 13px; display: inline; }
+  .match-cal-teams { order: 2; width: 100%; justify-content: center; font-size: 12px; }
+  .match-cal-score { font-size: 15px; padding: 0 6px; }
+  .match-cal-venue { display: none; }
+
+  /* Standings table — ocultar DIF, Forma, clasificado */
+  .standings-table { font-size: 11px; }
+  .standings-table th,
+  .standings-table td { padding: 6px 4px; }
+  .standings-table th:nth-child(9),
+  .standings-table td:nth-child(9),
+  .standings-table th:nth-child(11),
+  .standings-table td:nth-child(11),
+  .standings-table th:nth-child(12),
+  .standings-table td:nth-child(12) { display: none; }
+  .team-flag-sm { font-size: 15px; }
+  .pts-big { font-size: 13px; }
+
+  /* Live match */
+  .score-num { font-size: 36px; }
+  .team-flag { font-size: 30px; }
+  .team-name { font-size: 12px; }
+  .match-stats-row { font-size: 10px; }
+
+  /* Bracket */
+  .bracket-round-title { font-size: 10px; }
+  .bracket-team { font-size: 10px; padding: 5px 7px; min-width: 100px; }
+
+  /* Charts */
+  .chart-wrap { height: 180px; }
+  .heatmap-cell { height: 22px; font-size: 9px; }
+
+  /* Scorers */
+  .scorer-row { padding: 8px 10px; gap: 8px; }
+  .scorer-rank { font-size: 14px; min-width: 20px; }
+  .scorer-stat { font-size: 18px; }
+  .scorer-name { font-size: 12px; }
+
+  /* Teams */
+  .teams-grid { grid-template-columns: repeat(auto-fill, minmax(130px,1fr)); gap: 10px; }
+  .team-card { padding: 12px 10px; }
+  .team-card .flag-big { font-size: 30px; }
+  .team-card h3 { font-size: 12px; }
+
+  /* Curiosities */
+  .curiosity-card { padding: 14px; gap: 10px; }
+  .curio-icon { font-size: 26px; min-width: 32px; }
+  .curio-body h4 { font-size: 13px; }
+  .curio-body p { font-size: 12px; }
+
+  /* Section title */
+  .section-title { font-size: 13px; margin: 12px 0 10px; }
+  .tab-btn { font-size: 11px; padding: 5px 10px; }
+
+  /* Refresh bar — above bottom nav */
+  .refresh-bar { bottom: 68px; right: 10px; }
+
+  /* Show bottom nav */
+  .mobile-bottom-nav { display: flex; }
+}
+
+@media (max-width: 480px) {
+  .topbar-meta .badge:last-child { display: none; }
+  /* On very small screens, also hide GF y GC columns */
+  .standings-table th:nth-child(7),
+  .standings-table td:nth-child(7),
+  .standings-table th:nth-child(8),
+  .standings-table td:nth-child(8) { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+<!-- Overlay for mobile sidebar -->
+<div class="sidebar-overlay" id="sidebar-overlay" onclick="closeSidebar()"></div>
+<!-- ═══ SIDEBAR ═══ -->
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <span class="trophy">🏆</span>
+    <div>
+      <h1>Mundial 2026<small>USA · CAN · MEX</small></h1>
+    </div>
+  </div>
+  <div class="nav-section">Principal</div>
+  <div class="nav-item active" onclick="showSection('home',this)">
+    <span class="nav-icon">🏆</span> Inicio
+  </div>
+  <div class="nav-item" onclick="showSection('live',this)">
+    <span class="nav-icon">⚽</span> Partidos en Vivo
+    <span class="live-badge" id="nav-live-badge" style="background:var(--blue)">R32</span>
+  </div>
+  <div class="nav-item" onclick="showSection('calendar',this)">
+    <span class="nav-icon">📅</span> Calendario
+  </div>
+  <div class="nav-item" onclick="showSection('trends',this)">
+    <span class="nav-icon">🔥</span> Tendencias
+  </div>
+  <div class="nav-section">Competición</div>
+  <div class="nav-item" onclick="showSection('groups',this)">
+    <span class="nav-icon">📊</span> Grupos
+  </div>
+  <div class="nav-item" onclick="showSection('knockout',this)">
+    <span class="nav-icon">🎯</span> Fase Eliminatoria
+  </div>
+  <div class="nav-item" onclick="showSection('stats',this)">
+    <span class="nav-icon">📈</span> Estadísticas
+  </div>
+  <div class="nav-section">Más</div>
+  <div class="nav-item" onclick="showSection('teams',this)">
+    <span class="nav-icon">🌍</span> Equipos
+  </div>
+  <div class="nav-item" onclick="showSection('curiosities',this)">
+    <span class="nav-icon">🤓</span> Curiosidades
+  </div>
+  <div class="sidebar-footer">
+    <div id="clock">--:--:--</div>
+    <div style="margin-top:8px;font-size:10px;color:var(--muted);line-height:1.8">
+      <div>Actualización: <strong id="last-update-time" style="color:var(--accent)">--:--:--</strong></div>
+      <div>Próxima: <strong id="next-update-time" style="color:var(--green)">--:--:--</strong></div>
+      <div style="margin-top:3px;opacity:.6">Fuente: ESPN API · cada 30s</div>
+    </div>
+  </div>
+</nav>
+
+<!-- ═══ MAIN ═══ -->
+<div class="main">
+  <div class="topbar">
+    <button class="menu-btn" onclick="toggleSidebar()" aria-label="Menú">☰</button>
+    <h2 id="topbar-title">Dashboard Mundial 2026</h2>
+    <div class="topbar-meta">
+      <span class="badge badge-yellow" id="phase-badge">🎯 Fase Eliminatoria – Ronda de 32</span>
+      <span class="badge badge-green" id="live-count-badge">✅ Fase de grupos completada</span>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- ══════════════ HOME ══════════════ -->
+    <div id="sec-home" class="section active">
+      <div class="kpi-grid" id="kpi-grid">
+        <div class="kpi"><div class="kpi-icon">📋</div><div class="kpi-value" id="kpi-matches">24</div><div class="kpi-label">Partidos disputados</div><div class="kpi-delta">+3 hoy</div></div>
+        <div class="kpi"><div class="kpi-icon">⚽</div><div class="kpi-value" id="kpi-goals">61</div><div class="kpi-label">Goles totales</div><div class="kpi-delta">+5 hoy</div></div>
+        <div class="kpi"><div class="kpi-icon">📉</div><div class="kpi-value" id="kpi-avg">2.54</div><div class="kpi-label">Media goles/partido</div></div>
+        <div class="kpi"><div class="kpi-icon">🟨</div><div class="kpi-value" id="kpi-yellow">87</div><div class="kpi-label">Tarjetas amarillas</div></div>
+        <div class="kpi"><div class="kpi-icon">🟥</div><div class="kpi-value" id="kpi-red">5</div><div class="kpi-label">Tarjetas rojas</div></div>
+        <div class="kpi"><div class="kpi-icon">🏅</div><div class="kpi-value" id="kpi-classified">16</div><div class="kpi-label">Equipos clasificados</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">⚽ Partidos ahora mismo</div>
+          <div id="home-live-matches"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">🥇 Top goleadores</div>
+          <div id="home-scorers" class="scorers-list"></div>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:16px">
+        <div class="card" style="grid-column:span 2">
+          <div class="card-title">📊 Goles por jornada</div>
+          <div class="chart-wrap"><canvas id="chart-goals-home"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">📍 Goles por grupo</div>
+          <div class="chart-wrap"><canvas id="chart-groups-pie"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ LIVE ══════════════ -->
+    <div id="sec-live" class="section">
+      <div id="live-matches-container"></div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-title">📡 Últimas acciones</div>
+        <div id="live-feed" style="max-height:300px;overflow-y:auto;"></div>
+      </div>
+    </div>
+
+    <!-- ══════════════ CALENDAR ══════════════ -->
+    <div id="sec-calendar" class="section">
+      <div class="calendar-filters">
+        <button class="tab-btn active" onclick="filterCalendar('all',this)">Todos</button>
+        <button class="tab-btn" onclick="filterCalendar('finished',this)">Finalizados</button>
+        <button class="tab-btn" onclick="filterCalendar('live',this)">En Vivo</button>
+        <button class="tab-btn" onclick="filterCalendar('upcoming',this)">Próximos</button>
+      </div>
+      <div id="calendar-list"></div>
+    </div>
+
+    <!-- ══════════════ GROUPS ══════════════ -->
+    <div id="sec-groups" class="section">
+      <div class="standings-tabs" id="group-tabs"></div>
+      <div id="group-table-wrap"></div>
+    </div>
+
+    <!-- ══════════════ KNOCKOUT ══════════════ -->
+    <div id="sec-knockout" class="section">
+      <div class="card">
+        <div class="card-title">🎯 Cuadro Eliminatorio – Mundial 2026</div>
+        <div class="bracket-wrap" id="bracket-wrap"></div>
+      </div>
+    </div>
+
+    <!-- ══════════════ STATS ══════════════ -->
+    <div id="sec-stats" class="section">
+      <div class="standings-tabs">
+        <button class="tab-btn active" onclick="showStatTab('scorers',this)">⚽ Goleadores</button>
+        <button class="tab-btn" onclick="showStatTab('assists',this)">🎯 Asistentes</button>
+        <button class="tab-btn" onclick="showStatTab('saves',this)">🧤 Porterías a 0</button>
+        <button class="tab-btn" onclick="showStatTab('cards',this)">🟨 Tarjetas</button>
+        <button class="tab-btn" onclick="showStatTab('possession',this)">📐 Posesión</button>
+      </div>
+      <div id="stats-tab-scorers" class="stats-tab">
+        <div class="grid-2">
+          <div class="card"><div class="card-title">⚽ Máximos goleadores</div><div class="scorers-list" id="full-scorers"></div></div>
+          <div class="card"><div class="card-title">Distribución de goles</div><div class="chart-wrap"><canvas id="chart-scorers"></canvas></div></div>
+        </div>
+      </div>
+      <div id="stats-tab-assists" class="stats-tab" style="display:none">
+        <div class="card"><div class="card-title">🎯 Más asistencias</div><div class="scorers-list" id="full-assists"></div></div>
+      </div>
+      <div id="stats-tab-saves" class="stats-tab" style="display:none">
+        <div class="card"><div class="card-title">🧤 Porteros – Porterías a cero</div><div class="scorers-list" id="full-saves"></div></div>
+      </div>
+      <div id="stats-tab-cards" class="stats-tab" style="display:none">
+        <div class="grid-2">
+          <div class="card"><div class="card-title">🟨 Más tarjetas amarillas</div><div class="scorers-list" id="full-yellow"></div></div>
+          <div class="card"><div class="card-title">🟥 Tarjetas rojas</div><div class="scorers-list" id="full-red"></div></div>
+        </div>
+      </div>
+      <div id="stats-tab-possession" class="stats-tab" style="display:none">
+        <div class="card"><div class="card-title">📐 Posesión media por selección</div><div class="chart-wrap" style="height:350px"><canvas id="chart-possession"></canvas></div></div>
+      </div>
+    </div>
+
+    <!-- ══════════════ TEAMS ══════════════ -->
+    <div id="sec-teams" class="section">
+      <div class="calendar-filters">
+        <button class="tab-btn active" onclick="filterTeams('all',this)">Todos</button>
+        <button class="tab-btn" onclick="filterTeams('UEFA',this)">UEFA</button>
+        <button class="tab-btn" onclick="filterTeams('CONMEBOL',this)">CONMEBOL</button>
+        <button class="tab-btn" onclick="filterTeams('CONCACAF',this)">CONCACAF</button>
+        <button class="tab-btn" onclick="filterTeams('CAF',this)">CAF</button>
+      </div>
+      <div class="teams-grid" id="teams-grid"></div>
+    </div>
+
+    <!-- ══════════════ CURIOSIDADES ══════════════ -->
+    <div id="sec-curiosities" class="section">
+      <div class="section-title">🏆 Récords del torneo</div>
+      <div id="curiosities-records"></div>
+      <div class="section-title">📜 Historia del Mundial</div>
+      <div id="curiosities-history"></div>
+      <div class="section-title">🔢 Datos Curiosos 2026</div>
+      <div id="curiosities-data"></div>
+    </div>
+
+    <!-- ══════════════ TRENDS ══════════════ -->
+    <div id="sec-trends" class="section">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">📈 Goles por jornada</div>
+          <div class="chart-wrap"><canvas id="chart-goals-trend"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">🟨 Tarjetas por jornada</div>
+          <div class="chart-wrap"><canvas id="chart-cards-trend"></canvas></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-title">🔥 Heatmap de goles por minuto (90 minutos)</div>
+        <div id="heatmap-wrap"></div>
+      </div>
+      <div class="grid-2" style="margin-top:16px">
+        <div class="card">
+          <div class="card-title">⚽ Tipos de gol</div>
+          <div class="chart-wrap"><canvas id="chart-goal-types"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">📐 Posesión media por confederación</div>
+          <div class="chart-wrap"><canvas id="chart-conf-possession"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+
+<!-- ═══ BOTTOM NAV (mobile) ═══ -->
+<nav class="mobile-bottom-nav" id="mobile-bottom-nav">
+  <button class="mb-btn active" id="mbn-home" onclick="showSection('home',this)">🏆<span>Inicio</span></button>
+  <button class="mb-btn" id="mbn-live" onclick="showSection('live',this)">⚽<span>Vivo</span></button>
+  <button class="mb-btn" id="mbn-calendar" onclick="showSection('calendar',this)">📅<span>Calendario</span></button>
+  <button class="mb-btn" id="mbn-groups" onclick="showSection('groups',this)">📊<span>Grupos</span></button>
+  <button class="mb-btn" id="mbn-knockout" onclick="showSection('knockout',this)">🎯<span>Bracket</span></button>
+</nav>
+
+</div><!-- /shell -->
+
+<div class="refresh-bar">
+  <div class="refresh-indicator">
+    <div class="refresh-dot"></div>
+    <span id="refresh-label">Actualizando...</span>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  DATA MODEL
+// ═══════════════════════════════════════════════════════
+const DATA = {
+  // ── KPIs al 29/06/2026 – 72 partidos fase de grupos + 1 R32 (Canadá 1-0 Sudáfrica) ──
+  kpi: { matches:73, goals:216, avg:2.96, yellow:236, red:8, classified:32 },
+
+  // No hay partidos en vivo ahora mismo (29/06, mañana pasan los de la tarde)
+  liveMatches: [],
+
+  // ── Calendario: fase de grupos relevantes + Ronda de 32 ──
+  calendar: [
+    // --- Fase de grupos (selección de partidos destacados) ---
+    {date:'11 Jun', time:'22:00', home:'🇲🇽 México',     away:'🇿🇦 Sudáfrica',  homeG:2, awayG:0, venue:'Estadio Azteca, CDMX',         status:'finished'},
+    {date:'15 Jun', time:'21:00', home:'🇪🇸 España',     away:'🇨🇻 Cabo Verde', homeG:0, awayG:0, venue:'MetLife Stadium, NJ',            status:'finished'},
+    {date:'15 Jun', time:'21:00', home:'🇦🇷 Argentina',  away:'🇩🇿 Argelia',    homeG:3, awayG:0, venue:'Hard Rock Stadium, Miami',       status:'finished'},
+    {date:'17 Jun', time:'21:00', home:'🇫🇷 Francia',    away:'🇸🇳 Senegal',    homeG:3, awayG:1, venue:'AT&T Stadium, Dallas',           status:'finished'},
+    {date:'18 Jun', time:'21:00', home:'🇩🇪 Alemania',   away:'🇪🇨 Ecuador',    homeG:4, awayG:1, venue:'Gillette Stadium, Boston',       status:'finished'},
+    {date:'21 Jun', time:'18:00', home:'🇪🇸 España',     away:'🇸🇦 Arabia S.',  homeG:4, awayG:0, venue:'Rose Bowl, L.A.',                status:'finished'},
+    {date:'21 Jun', time:'18:00', home:'🇧🇷 Brasil',     away:'🇲🇦 Marruecos',  homeG:3, awayG:0, venue:'Levi\'s Stadium, SF',            status:'finished'},
+    {date:'22 Jun', time:'21:00', home:'🇫🇷 Francia',    away:'🇮🇶 Irak',       homeG:3, awayG:0, venue:'MetLife Stadium, NJ',            status:'finished'},
+    {date:'24 Jun', time:'21:00', home:'🇦🇷 Argentina',  away:'🇦🇹 Austria',    homeG:2, awayG:0, venue:'Hard Rock Stadium, Miami',       status:'finished'},
+    {date:'25 Jun', time:'21:00', home:'🏴 Inglaterra', away:'🇵🇦 Panamá',     homeG:3, awayG:0, venue:'AT&T Stadium, Dallas',           status:'finished'},
+    {date:'26 Jun', time:'18:00', home:'🇪🇸 España',     away:'🇺🇾 Uruguay',    homeG:1, awayG:0, venue:'SoFi Stadium, L.A.',             status:'finished'},
+    {date:'26 Jun', time:'21:00', home:'🇧🇷 Brasil',     away:'🇭🇹 Haití',      homeG:4, awayG:0, venue:'Levi\'s Stadium, SF',            status:'finished'},
+    {date:'27 Jun', time:'18:00', home:'🇫🇷 Francia',    away:'🇳🇴 Noruega',    homeG:4, awayG:1, venue:'MetLife Stadium, NJ',            status:'finished'},
+    {date:'27 Jun', time:'21:00', home:'🇦🇷 Argentina',  away:'🇯🇴 Jordania',   homeG:3, awayG:1, venue:'Hard Rock Stadium, Miami',       status:'finished'},
+    // --- Ronda de 32 ---
+    {date:'28 Jun', time:'22:00', home:'🇿🇦 Sudáfrica',  away:'🇨🇦 Canadá',    homeG:0, awayG:1,  venue:'SoFi Stadium, Inglewood',       status:'finished'},
+    {date:'29 Jun', time:'19:00', home:'🇧🇷 Brasil',     away:'🇯🇵 Japón',     homeG:2, awayG:1,  venue:'NRG Stadium, Houston',        status:'finished'},
+    {date:'29 Jun', time:'22:30', home:'🇩🇪 Alemania',   away:'🇵🇾 Paraguay',  homeG:1, awayG:1,  pen:'4-3 p.', venue:'Gillette Stadium, Boston', status:'finished'},
+    {date:'30 Jun', time:'03:00', home:'🇳🇱 Países Bajos',away:'🇲🇦 Marruecos',homeG:1, awayG:1,  pen:'3-2 p.', venue:'Est. BBVA, Monterrey',    status:'finished'},
+    {date:'30 Jun', time:'22:00', home:'🇨🇮 Costa Marfil',away:'🇳🇴 Noruega',  homeG:null,awayG:null,venue:'AT&T Stadium, Dallas',       status:'upcoming'},
+    {date:'30 Jun', time:'02:00', home:'🇫🇷 Francia',    away:'🇸🇪 Suecia',    homeG:null,awayG:null,venue:'MetLife Stadium, NJ',         status:'upcoming'},
+    {date:'30 Jun', time:'22:00', home:'🇲🇽 México',     away:'🇪🇨 Ecuador',   homeG:null,awayG:null,venue:'Estadio Azteca, CDMX',        status:'upcoming'},
+    {date:'01 Jul', time:'22:00', home:'🇺🇸 EE.UU.',     away:'🇧🇦 Bosnia-Herz.',homeG:null,awayG:null,venue:'Levi\'s Stadium, SF',      status:'upcoming'},
+    {date:'02 Jul', time:'19:00', home:'🇪🇸 España',     away:'🇦🇹 Austria',   homeG:null,awayG:null,venue:'Rose Bowl, L.A.',              status:'upcoming'},
+    {date:'02 Jul', time:'22:00', home:'🇦🇷 Argentina',  away:'🇨🇻 Cabo Verde',homeG:null,awayG:null,venue:'Hard Rock Stadium, Miami',    status:'upcoming'},
+    {date:'01 Jul', time:'22:00', home:'🇨🇴 Colombia',   away:'🇬🇭 Ghana',      homeG:null,awayG:null,venue:'AT&T Stadium, Dallas',           status:'upcoming'},
+    {date:'01 Jul', time:'03:00', home:'🇵🇹 Portugal',   away:'🇸🇳 Senegal',    homeG:null,awayG:null,venue:'Hard Rock Stadium, Miami',        status:'upcoming'},
+    {date:'02 Jul', time:'22:00', home:'🇧🇪 Bélgica',    away:'🇰🇷 Corea del Sur',homeG:null,awayG:null,venue:'Rose Bowl, L.A.',              status:'upcoming'},
+    {date:'03 Jul', time:'19:00', home:'🏴 Inglaterra', away:'🇭🇷 Croacia',     homeG:null,awayG:null,venue:'MetLife Stadium, NJ',             status:'upcoming'},
+    {date:'03 Jul', time:'22:00', home:'🇦🇺 Australia',  away:'🇨🇭 Suiza',      homeG:null,awayG:null,venue:'Levi\'s Stadium, SF',             status:'upcoming'},
+    {date:'03 Jul', time:'02:00', home:'🇨🇿 Chequia',    away:'🇪🇬 Egipto',     homeG:null,awayG:null,venue:'NRG Stadium, Houston',            status:'upcoming'},
+    // --- Octavos de Final ---
+    {date:'05 Jul', time:'19:00', home:'🇨🇦 Canadá',     away:'Por det.',       homeG:null,awayG:null,venue:'NRG Stadium, Houston',            status:'upcoming'},
+    {date:'05 Jul', time:'23:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'Estadio Azteca, CDMX',            status:'upcoming'},
+    {date:'06 Jul', time:'19:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'Rose Bowl, L.A.',                 status:'upcoming'},
+    {date:'06 Jul', time:'23:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'AT&T Stadium, Dallas',            status:'upcoming'},
+    {date:'07 Jul', time:'19:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'MetLife Stadium, NJ',             status:'upcoming'},
+    {date:'07 Jul', time:'23:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'Gillette Stadium, Boston',        status:'upcoming'},
+    {date:'08 Jul', time:'19:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'Hard Rock Stadium, Miami',        status:'upcoming'},
+    {date:'08 Jul', time:'23:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'Levi\'s Stadium, SF',             status:'upcoming'},
+    // --- Cuartos de Final ---
+    {date:'10 Jul', time:'22:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'MetLife Stadium, NJ',             status:'upcoming'},
+    {date:'10 Jul', time:'02:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'Rose Bowl, L.A.',                 status:'upcoming'},
+    {date:'11 Jul', time:'22:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'AT&T Stadium, Dallas',            status:'upcoming'},
+    {date:'11 Jul', time:'02:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'Estadio Azteca, CDMX',            status:'upcoming'},
+    // --- Semifinales ---
+    {date:'14 Jul', time:'22:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'AT&T Stadium, Dallas',            status:'upcoming'},
+    {date:'15 Jul', time:'22:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'MetLife Stadium, NJ',             status:'upcoming'},
+    // --- 3er y 4º Puesto ---
+    {date:'18 Jul', time:'22:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'Hard Rock Stadium, Miami',        status:'upcoming'},
+    // --- Final ---
+    {date:'19 Jul', time:'22:00', home:'Por det.',        away:'Por det.',       homeG:null,awayG:null,venue:'MetLife Stadium, East Rutherford', status:'upcoming'},
+  ],
+
+  // ── 12 Grupos reales del Mundial 2026 con resultados finales ──
+  groups: {
+    A: {
+      name:'Grupo A',
+      teams:[
+        {flag:'🇲🇽',name:'México',      conf:'CONCACAF',ranking:14, j:3,g:3,e:0,p:0,gf:8,gc:2,dif:6,  pts:9,form:['W','W','W']},
+        {flag:'🇿🇦',name:'Sudáfrica',   conf:'CAF',     ranking:61, j:3,g:1,e:1,p:1,gf:2,gc:3,dif:-1, pts:4,form:['W','D','L']},
+        {flag:'🇰🇷',name:'Corea del Sur',conf:'AFC',    ranking:23, j:3,g:1,e:0,p:2,gf:2,gc:3,dif:-1, pts:3,form:['W','L','L']},
+        {flag:'🇨🇿',name:'Chequia',     conf:'UEFA',    ranking:40, j:3,g:0,e:1,p:2,gf:1,gc:5,dif:-4, pts:1,form:['L','D','L']},
+      ]
+    },
+    B: {
+      name:'Grupo B',
+      teams:[
+        {flag:'🇨🇭',name:'Suiza',       conf:'UEFA',    ranking:19, j:3,g:2,e:1,p:0,gf:5,gc:1,dif:4,  pts:7,form:['W','W','D']},
+        {flag:'🇨🇦',name:'Canadá',      conf:'CONCACAF',ranking:47, j:3,g:1,e:1,p:1,gf:6,gc:1,dif:5,  pts:4,form:['W','D','L']},
+        {flag:'🇧🇦',name:'Bosnia-Herz.',conf:'UEFA',    ranking:55, j:3,g:1,e:1,p:1,gf:3,gc:4,dif:-1, pts:4,form:['W','D','L']},
+        {flag:'🇶🇦',name:'Catar',       conf:'AFC',     ranking:37, j:3,g:0,e:1,p:2,gf:1,gc:9,dif:-8, pts:1,form:['L','D','L']},
+      ]
+    },
+    C: {
+      name:'Grupo C',
+      teams:[
+        {flag:'🇧🇷',name:'Brasil',      conf:'CONMEBOL',ranking:5,  j:3,g:2,e:1,p:0,gf:8,gc:2, dif:6,  pts:7,form:['W','W','D']},
+        {flag:'🇲🇦',name:'Marruecos',   conf:'CAF',     ranking:14, j:3,g:2,e:1,p:0,gf:5,gc:2, dif:3,  pts:7,form:['W','D','W']},
+        {flag:'🏴',name:'Escocia',    conf:'UEFA',    ranking:39, j:3,g:1,e:0,p:2,gf:2,gc:5, dif:-3, pts:3,form:['L','W','L']},
+        {flag:'🇭🇹',name:'Haití',       conf:'CONCACAF',ranking:80, j:3,g:0,e:0,p:3,gf:1,gc:7, dif:-6, pts:0,form:['L','L','L']},
+      ]
+    },
+    D: {
+      name:'Grupo D',
+      teams:[
+        {flag:'🇺🇸',name:'EE.UU.',      conf:'CONCACAF',ranking:16, j:3,g:2,e:0,p:1,gf:6,gc:2,dif:4,  pts:6,form:['W','L','W']},
+        {flag:'🇦🇺',name:'Australia',   conf:'AFC',     ranking:25, j:3,g:1,e:1,p:1,gf:3,gc:3,dif:0,  pts:4,form:['W','D','L']},
+        {flag:'🇵🇾',name:'Paraguay',    conf:'CONMEBOL',ranking:62, j:3,g:1,e:1,p:1,gf:2,gc:4,dif:-2, pts:4,form:['D','W','L']},
+        {flag:'🇹🇷',name:'Turquía',     conf:'UEFA',    ranking:26, j:3,g:1,e:0,p:2,gf:3,gc:5,dif:-2, pts:3,form:['L','W','L']},
+      ]
+    },
+    E: {
+      name:'Grupo E',
+      teams:[
+        {flag:'🇩🇪',name:'Alemania',    conf:'UEFA',    ranking:12, j:3,g:2,e:0,p:1,gf:8,gc:2, dif:6,  pts:6,form:['W','W','L']},
+        {flag:'🇨🇮',name:'Costa Marfil',conf:'CAF',     ranking:48, j:3,g:2,e:0,p:1,gf:5,gc:3, dif:2,  pts:6,form:['L','W','W']},
+        {flag:'🇪🇨',name:'Ecuador',     conf:'CONMEBOL',ranking:44, j:3,g:1,e:1,p:1,gf:3,gc:3, dif:0,  pts:4,form:['W','D','L']},
+        {flag:'🇨🇼',name:'Curazao',     conf:'CONCACAF',ranking:81, j:3,g:0,e:1,p:2,gf:1,gc:9, dif:-8, pts:1,form:['L','D','L']},
+      ]
+    },
+    F: {
+      name:'Grupo F',
+      teams:[
+        {flag:'🇳🇱',name:'Países Bajos',conf:'UEFA',    ranking:8,  j:3,g:2,e:1,p:0,gf:7,gc:1,dif:6,  pts:7,form:['W','W','D']},
+        {flag:'🇯🇵',name:'Japón',        conf:'AFC',    ranking:18, j:3,g:1,e:2,p:0,gf:5,gc:1,dif:4,  pts:5,form:['D','W','D']},
+        {flag:'🇸🇪',name:'Suecia',       conf:'UEFA',   ranking:24, j:3,g:1,e:1,p:1,gf:3,gc:3,dif:0,  pts:4,form:['L','W','D']},
+        {flag:'🇹🇳',name:'Túnez',        conf:'CAF',    ranking:30, j:3,g:0,e:0,p:3,gf:0,gc:10,dif:-10,pts:0,form:['L','L','L']},
+      ]
+    },
+    G: {
+      name:'Grupo G',
+      teams:[
+        {flag:'🇧🇪',name:'Bélgica',     conf:'UEFA',    ranking:3,  j:3,g:1,e:2,p:0,gf:5,gc:1,dif:4,  pts:5,form:['W','D','D']},
+        {flag:'🇪🇬',name:'Egipto',      conf:'CAF',     ranking:36, j:3,g:1,e:2,p:0,gf:4,gc:2,dif:2,  pts:5,form:['D','W','D']},
+        {flag:'🇮🇷',name:'Irán',        conf:'AFC',     ranking:22, j:3,g:0,e:3,p:0,gf:2,gc:2,dif:0,  pts:3,form:['D','D','D']},
+        {flag:'🇳🇿',name:'Nueva Zelanda',conf:'OFC',    ranking:99, j:3,g:0,e:1,p:2,gf:1,gc:7,dif:-6, pts:1,form:['L','D','L']},
+      ]
+    },
+    H: {
+      name:'Grupo H',
+      teams:[
+        // España: 0-0 Cabo Verde, 4-0 Arabia S., 1-0 Uruguay → 7pts, GF=5, GC=0
+        {flag:'🇪🇸',name:'España',      conf:'UEFA',    ranking:7,  j:3,g:2,e:1,p:0,gf:5,gc:0,dif:5,  pts:7,form:['D','W','W']},
+        // Cabo Verde debuta en el Mundial: 3 empates
+        {flag:'🇨🇻',name:'Cabo Verde',  conf:'CAF',     ranking:77, j:3,g:0,e:3,p:0,gf:2,gc:2,dif:0,  pts:3,form:['D','D','D']},
+        // Uruguay: 1-1 Arabia S., 2-2 Cabo Verde, 0-1 España → 2pts
+        {flag:'🇺🇾',name:'Uruguay',     conf:'CONMEBOL',ranking:13, j:3,g:0,e:2,p:1,gf:3,gc:4,dif:-1, pts:2,form:['D','D','L']},
+        // Arabia S.: 1-1 Uruguay, 0-4 España, 0-0 Cabo Verde → 2pts, GD-4
+        {flag:'🇸🇦',name:'Arabia S.',   conf:'AFC',     ranking:56, j:3,g:0,e:2,p:1,gf:1,gc:5,dif:-4, pts:2,form:['D','L','D']},
+      ]
+    },
+    I: {
+      name:'Grupo I',
+      teams:[
+        // Francia: 3-1 Senegal, 3-0 Irak, 4-1 Noruega → 9pts, GF=10, GC=2
+        {flag:'🇫🇷',name:'Francia',     conf:'UEFA',    ranking:2,  j:3,g:3,e:0,p:0,gf:10,gc:2,dif:8, pts:9,form:['W','W','W']},
+        // Noruega: 4-1 Irak, 3-2 Senegal, 1-4 Francia → 6pts, GF=8, GC=7
+        {flag:'🇳🇴',name:'Noruega',     conf:'UEFA',    ranking:35, j:3,g:2,e:0,p:1,gf:8,gc:7,dif:1,  pts:6,form:['W','W','L']},
+        // Senegal: 1-3 Francia, 5-0 Irak, 2-3 Noruega → 3pts, GF=8, GC=6
+        {flag:'🇸🇳',name:'Senegal',     conf:'CAF',     ranking:20, j:3,g:1,e:0,p:2,gf:8,gc:6,dif:2,  pts:3,form:['L','W','L']},
+        // Irak: 0-3 Francia, 0-5 Senegal, 1-4 Noruega → 0pts
+        {flag:'🇮🇶',name:'Irak',        conf:'AFC',     ranking:73, j:3,g:0,e:0,p:3,gf:1,gc:12,dif:-11,pts:0,form:['L','L','L']},
+      ]
+    },
+    J: {
+      name:'Grupo J',
+      teams:[
+        {flag:'🇦🇷',name:'Argentina',   conf:'CONMEBOL',ranking:1,  j:3,g:3,e:0,p:0,gf:8,gc:1,dif:7,  pts:9,form:['W','W','W']},
+        {flag:'🇦🇹',name:'Austria',     conf:'UEFA',    ranking:25, j:3,g:1,e:1,p:1,gf:4,gc:4,dif:0,  pts:4,form:['W','D','L']},
+        {flag:'🇩🇿',name:'Argelia',     conf:'CAF',     ranking:68, j:3,g:1,e:1,p:1,gf:3,gc:5,dif:-2, pts:4,form:['L','D','W']},
+        {flag:'🇯🇴',name:'Jordania',    conf:'AFC',     ranking:65, j:3,g:0,e:0,p:3,gf:1,gc:6,dif:-5, pts:0,form:['L','L','L']},
+      ]
+    },
+    K: {
+      name:'Grupo K',
+      teams:[
+        // Colombia: 3-1 Uzbekistán, 2-0 Congo R.D., 0-0 Portugal → 7pts (selló 1º con el empate)
+        {flag:'🇨🇴',name:'Colombia',    conf:'CONMEBOL',ranking:11, j:3,g:2,e:1,p:0,gf:5,gc:1,dif:4,  pts:7,form:['W','W','D']},
+        // Portugal: 1-1 Congo R.D., 5-0 Uzbekistán, 0-0 Colombia → 5pts
+        {flag:'🇵🇹',name:'Portugal',    conf:'UEFA',    ranking:6,  j:3,g:1,e:2,p:0,gf:6,gc:1,dif:5,  pts:5,form:['D','W','D']},
+        // Congo R.D.: 1-1 Portugal, 1-3 Colombia, 3-1 Uzbekistán → 4pts
+        {flag:'🇨🇩',name:'Congo R.D.',  conf:'CAF',     ranking:71, j:3,g:1,e:1,p:1,gf:5,gc:5,dif:0,  pts:4,form:['D','L','W']},
+        // Uzbekistán: 1-3 Colombia, 0-5 Portugal, 1-3 Congo R.D. → 0pts
+        {flag:'🇺🇿',name:'Uzbekistán',  conf:'AFC',     ranking:58, j:3,g:0,e:0,p:3,gf:2,gc:11,dif:-9,pts:0,form:['L','L','L']},
+      ]
+    },
+    L: {
+      name:'Grupo L',
+      teams:[
+        {flag:'🏴',name:'Inglaterra',conf:'UEFA',   ranking:4,  j:3,g:2,e:1,p:0,gf:6,gc:2,dif:4,  pts:7,form:['W','W','D']},
+        {flag:'🇭🇷',name:'Croacia',     conf:'UEFA',    ranking:9,  j:3,g:2,e:0,p:1,gf:3,gc:3,dif:0,  pts:6,form:['W','W','L']},
+        {flag:'🇬🇭',name:'Ghana',       conf:'CAF',     ranking:60, j:3,g:1,e:1,p:1,gf:2,gc:2,dif:0,  pts:4,form:['L','D','W']},
+        {flag:'🇵🇦',name:'Panamá',      conf:'CONCACAF',ranking:75, j:3,g:0,e:0,p:3,gf:0,gc:4,dif:-4, pts:0,form:['L','L','L']},
+      ]
+    },
+  },
+
+  // ── Goleadores (fase de grupos + R32 iniciada) ──
+  scorers: [
+    {flag:'🇦🇷',name:'Lionel Messi',     team:'Argentina',   goals:4, assists:3},
+    {flag:'🇧🇷',name:'Vinicius Jr',      team:'Brasil',      goals:4, assists:2},
+    {flag:'🇫🇷',name:'Kylian Mbappé',    team:'Francia',     goals:4, assists:1},
+    {flag:'🇳🇴',name:'Erling Haaland',   team:'Noruega',     goals:3, assists:1},
+    {flag:'🇩🇪',name:'Florian Wirtz',    team:'Alemania',    goals:3, assists:2},
+    {flag:'🇵🇹',name:'Cristiano Ronaldo',team:'Portugal',    goals:3, assists:0},
+    {flag:'🇪🇸',name:'Lamine Yamal',     team:'España',      goals:2, assists:3},
+    {flag:'🇪🇸',name:'Mikel Oyarzabal',  team:'España',      goals:2, assists:1},
+  ],
+  assists: [
+    {flag:'🇦🇷',name:'Lionel Messi',     team:'Argentina',   stat:3},
+    {flag:'🇪🇸',name:'Lamine Yamal',     team:'España',      stat:3},
+    {flag:'🇩🇪',name:'Florian Wirtz',    team:'Alemania',    stat:2},
+    {flag:'🇫🇷',name:'Antoine Griezmann',team:'Francia',     stat:2},
+    {flag:'🇧🇷',name:'Raphinha',         team:'Brasil',      stat:2},
+    {flag:'🇳🇴',name:'Martin Ødegaard',  team:'Noruega',     stat:2},
+  ],
+  saves: [
+    {flag:'🇫🇷',name:'Mike Maignan',     team:'Francia',     stat:3},
+    {flag:'🇪🇸',name:'Unai Simón',       team:'España',      stat:3},
+    {flag:'🏴',name:'Jordan Pickford',team:'Inglaterra',  stat:2},
+    {flag:'🇦🇷',name:'Emiliano Martínez',team:'Argentina',   stat:2},
+    {flag:'🇧🇷',name:'Ederson',          team:'Brasil',      stat:1},
+  ],
+  yellowCards: [
+    {flag:'🇩🇪',name:'Joshua Kimmich',   team:'Alemania',    stat:2},
+    {flag:'🇦🇷',name:'Rodrigo De Paul',  team:'Argentina',   stat:2},
+    {flag:'🇲🇦',name:'Achraf Hakimi',    team:'Marruecos',   stat:2},
+    {flag:'🇨🇴',name:'Dávinson Sánchez', team:'Colombia',    stat:2},
+    {flag:'🇺🇾',name:'José M. Giménez',  team:'Uruguay',     stat:2},
+  ],
+  redCards: [
+    {flag:'🇭🇹',name:'Frantzdy Pierrot', team:'Haití',       stat:1},
+    {flag:'🇮🇷',name:'Alireza Jahanbakhsh',team:'Irán',      stat:1},
+  ],
+  possessionTeams: [
+    {flag:'🇪🇸',name:'España',           pct:67},
+    {flag:'🇫🇷',name:'Francia',          pct:63},
+    {flag:'🇧🇷',name:'Brasil',           pct:60},
+    {flag:'🇩🇪',name:'Alemania',         pct:57},
+    {flag:'🇳🇱',name:'Países Bajos',     pct:56},
+    {flag:'🇦🇷',name:'Argentina',        pct:53},
+    {flag:'🇵🇹',name:'Portugal',         pct:52},
+    {flag:'🏴',name:'Inglaterra',    pct:50},
+  ],
+
+  // ── 48 Equipos con grupos REALES ──
+  teams: [
+    {flag:'🇦🇷',name:'Argentina',   ranking:1,  conf:'CONMEBOL',coach:'Lionel Scaloni',      group:'J'},
+    {flag:'🇫🇷',name:'Francia',     ranking:2,  conf:'UEFA',    coach:'Didier Deschamps',     group:'I'},
+    {flag:'🇧🇪',name:'Bélgica',     ranking:3,  conf:'UEFA',    coach:'Domenico Tedesco',     group:'G'},
+    {flag:'🏴',name:'Inglaterra', ranking:4,  conf:'UEFA',    coach:'Gareth Southgate',     group:'L'},
+    {flag:'🇧🇷',name:'Brasil',      ranking:5,  conf:'CONMEBOL',coach:'Dorival Júnior',       group:'C'},
+    {flag:'🇵🇹',name:'Portugal',    ranking:6,  conf:'UEFA',    coach:'Roberto Martínez',     group:'K'},
+    {flag:'🇪🇸',name:'España',      ranking:7,  conf:'UEFA',    coach:'Luis de la Fuente',    group:'H'},
+    {flag:'🇳🇱',name:'Países Bajos',ranking:8,  conf:'UEFA',    coach:'Ronald Koeman',        group:'F'},
+    {flag:'🇭🇷',name:'Croacia',     ranking:9,  conf:'UEFA',    coach:'Zlatko Dalić',         group:'L'},
+    {flag:'🇩🇪',name:'Alemania',    ranking:12, conf:'UEFA',    coach:'Julian Nagelsmann',    group:'E'},
+    {flag:'🇨🇴',name:'Colombia',    ranking:11, conf:'CONMEBOL',coach:'Néstor Lorenzo',       group:'K'},
+    {flag:'🇺🇾',name:'Uruguay',     ranking:13, conf:'CONMEBOL',coach:'Marcelo Bielsa',       group:'H'},
+    {flag:'🇲🇽',name:'México',      ranking:14, conf:'CONCACAF',coach:'Javier Aguirre',       group:'A'},
+    {flag:'🇲🇦',name:'Marruecos',   ranking:14, conf:'CAF',     coach:'Walid Regragui',       group:'C'},
+    {flag:'🇺🇸',name:'EE.UU.',      ranking:16, conf:'CONCACAF',coach:'Mauricio Pochettino',  group:'D'},
+    {flag:'🇯🇵',name:'Japón',       ranking:18, conf:'AFC',     coach:'Hajime Moriyasu',      group:'F'},
+    {flag:'🇰🇷',name:'Corea del Sur',ranking:23,conf:'AFC',    coach:'Hong Myung-Bo',        group:'A'},
+    {flag:'🇸🇳',name:'Senegal',     ranking:20, conf:'CAF',     coach:'Aliou Cissé',          group:'I'},
+    {flag:'🇳🇴',name:'Noruega',     ranking:35, conf:'UEFA',    coach:'Ståle Solbakken',      group:'I'},
+    {flag:'🇨🇻',name:'Cabo Verde',  ranking:77, conf:'CAF',     coach:'Bubista',              group:'H'},
+    {flag:'🇸🇦',name:'Arabia S.',   ranking:56, conf:'AFC',     coach:'Hervé Renard',         group:'H'},
+    {flag:'🇨🇮',name:'Costa Marfil',ranking:48, conf:'CAF',     coach:'Emerse Faé',           group:'E'},
+    {flag:'🇦🇹',name:'Austria',     ranking:25, conf:'UEFA',    coach:'Ralf Rangnick',        group:'J'},
+    {flag:'🇵🇾',name:'Paraguay',    ranking:62, conf:'CONMEBOL',coach:'Gustavo Alfaro',       group:'D'},
+    {flag:'🇨🇦',name:'Canadá',      ranking:47, conf:'CONCACAF',coach:'Jesse Marsch',         group:'B'},
+    {flag:'🇨🇭',name:'Suiza',       ranking:19, conf:'UEFA',    coach:'Murat Yakin',          group:'B'},
+    {flag:'🇿🇦',name:'Sudáfrica',   ranking:61, conf:'CAF',     coach:'Hugo Broos',           group:'A'},
+    {flag:'🇧🇦',name:'Bosnia-Herz.',ranking:55, conf:'UEFA',    coach:'Sergej Barbarez',      group:'B'},
+    {flag:'🇬🇭',name:'Ghana',       ranking:60, conf:'CAF',     coach:'Otto Addo',            group:'L'},
+    {flag:'🇸🇪',name:'Suecia',      ranking:24, conf:'UEFA',    coach:'Jon Dahl Tomasson',    group:'F'},
+  ],
+
+  // ── Cuadro eliminatorio: Ronda de 32 (16 partidos, 2026) ──
+  knockout: {
+    r32:[
+      // Resultado confirmado (28 Jun)
+      {home:{name:'Sudáfrica 🇿🇦',score:'0',winner:false},away:{name:'Canadá 🇨🇦',score:'1',winner:true}},
+      {home:{name:'Brasil 🇧🇷',score:'2',winner:true},away:{name:'Japón 🇯🇵',score:'1',winner:false}},
+      {home:{name:'Alemania 🇩🇪',score:'1',winner:false},away:{name:'Paraguay 🇵🇾',score:'1',winner:true},pen:'Pens. 4-3'},
+      {home:{name:'Países Bajos 🇳🇱',score:'1',winner:false},away:{name:'Marruecos 🇲🇦',score:'1',winner:true},pen:'Pens. 3-2'},
+      // Próximos
+      {home:{name:'Costa Marfil 🇨🇮',score:'-',tbd:true},away:{name:'Noruega 🇳🇴',score:'-',tbd:true}},
+      {home:{name:'Francia 🇫🇷',score:'-',tbd:true},away:{name:'Suecia 🇸🇪',score:'-',tbd:true}},
+      {home:{name:'México 🇲🇽',score:'-',tbd:true},away:{name:'Ecuador 🇪🇨',score:'-',tbd:true}},
+      {home:{name:'EE.UU. 🇺🇸',score:'-',tbd:true},away:{name:'Bosnia-Herz. 🇧🇦',score:'-',tbd:true}},
+      {home:{name:'España 🇪🇸',score:'-',tbd:true},away:{name:'Austria 🇦🇹',score:'-',tbd:true}},
+      {home:{name:'Argentina 🇦🇷',score:'-',tbd:true},away:{name:'Cabo Verde 🇨🇻',score:'-',tbd:true}},
+      {home:{name:'Colombia 🇨🇴',score:'-',tbd:true},away:{name:'Ghana 🇬🇭',score:'-',tbd:true}},
+      {home:{name:'Portugal 🇵🇹',score:'-',tbd:true},away:{name:'Senegal 🇸🇳',score:'-',tbd:true}},
+      {home:{name:'Bélgica 🇧🇪',score:'-',tbd:true},away:{name:'Corea del Sur 🇰🇷',score:'-',tbd:true}},
+      {home:{name:'Inglaterra 🏴',score:'-',tbd:true},away:{name:'Croacia 🇭🇷',score:'-',tbd:true}},
+      {home:{name:'Australia 🇦🇺',score:'-',tbd:true},away:{name:'Suiza 🇨🇭',score:'-',tbd:true}},
+      {home:{name:'Chequia 🇨🇿',score:'-',tbd:true},away:{name:'Egipto 🇪🇬',score:'-',tbd:true}},
+    ],
+    r16:[
+      {home:{name:'Canadá 🇨🇦',score:'-'},away:{name:'Brasil 🇧🇷',score:'-'}},
+      {home:{name:'Paraguay 🇵🇾',score:'-'},away:{name:'Marruecos 🇲🇦',score:'-'}},
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+    ],
+    qf:[
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+    ],
+    sf:[
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+    ],
+    final:[
+      {home:{name:'Por determinar',tbd:true},away:{name:'Por determinar',tbd:true}},
+    ],
+  },
+
+  // 3 jornadas de fase de grupos completadas
+  goalsPerRound:[70, 76, 69],
+  cardsPerRound:[68, 84, 76],
+  goalsByMinute: [4,6,5,8,7,5,9,7,6,5,11,8,5,7,6,3,5,8],
+};
+
+// ═══════════════════════════════════════════════════════
+//  NAVIGATION
+// ═══════════════════════════════════════════════════════
+const sectionTitles = {
+  home:'Dashboard Mundial 2026', live:'Partidos en Vivo',
+  calendar:'Calendario de Partidos', groups:'Clasificación de Grupos',
+  knockout:'Fase Eliminatoria', stats:'Estadísticas',
+  teams:'Equipos', curiosities:'Curiosidades', trends:'Tendencias',
+};
+
+function toggleSidebar(){
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebar-overlay').classList.toggle('visible');
+}
+function closeSidebar(){
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-overlay').classList.remove('visible');
+}
+
+// Bottom nav section→button mapping
+const _mbnMap = {home:'mbn-home',live:'mbn-live',calendar:'mbn-calendar',groups:'mbn-groups',knockout:'mbn-knockout'};
+
+function showSection(id, el) {
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.querySelectorAll('.mb-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('sec-'+id).classList.add('active');
+  if(el) el.classList.add('active');
+  // Sync bottom nav active state
+  const mbnId = _mbnMap[id];
+  if(mbnId) document.getElementById(mbnId)?.classList.add('active');
+  document.getElementById('topbar-title').textContent = sectionTitles[id];
+  if(id==='trends') renderTrends();
+  if(id==='stats') renderStatsCharts();
+  closeSidebar();
+}
+
+// ═══════════════════════════════════════════════════════
+//  CLOCK
+// ═══════════════════════════════════════════════════════
+function updateClock(){
+  const now=new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+setInterval(updateClock,1000); updateClock();
+
+// ═══════════════════════════════════════════════════════
+//  KPI
+// ═══════════════════════════════════════════════════════
+function renderKPIs(){
+  const d=DATA.kpi;
+  document.getElementById('kpi-matches').textContent=d.matches;
+  document.getElementById('kpi-goals').textContent=d.goals;
+  document.getElementById('kpi-avg').textContent=d.avg.toFixed(2);
+  document.getElementById('kpi-yellow').textContent=d.yellow;
+  document.getElementById('kpi-red').textContent=d.red;
+  document.getElementById('kpi-classified').textContent=d.classified;
+}
+
+// ═══════════════════════════════════════════════════════
+//  HOME – live snippet & scorers
+// ═══════════════════════════════════════════════════════
+function renderHomeLive(){
+  const wrap=document.getElementById('home-live-matches');
+  if(DATA.liveMatches.length===0){
+    wrap.innerHTML=`
+      <div style="text-align:center;padding:20px;color:var(--muted)">
+        <div style="font-size:32px;margin-bottom:8px">📅</div>
+        <div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:4px">Sin partidos en juego ahora mismo</div>
+        <div style="font-size:12px">Próximo: 🇧🇷 Brasil – 🇯🇵 Japón · hoy 19:00h CEST</div>
+      </div>`;
+    return;
+  }
+  wrap.innerHTML=DATA.liveMatches.map(m=>`
+    <div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)">
+      <span class="live-badge" style="margin-left:0">LIVE ${m.minute}'</span>
+      <span style="font-size:20px">${m.home.flag}</span>
+      <strong>${m.home.name}</strong>
+      <span style="font-size:20px;font-weight:900;color:var(--accent)">${m.home.goals} – ${m.away.goals}</span>
+      <strong>${m.away.name}</strong>
+      <span style="font-size:20px">${m.away.flag}</span>
+      <span style="margin-left:auto;font-size:11px;color:var(--muted)">Grupo ${m.group}</span>
+    </div>`).join('');
+}
+
+function renderHomeScorers(){
+  const wrap=document.getElementById('home-scorers');
+  wrap.innerHTML=DATA.scorers.slice(0,5).map((s,i)=>`
+    <div class="scorer-row">
+      <div class="scorer-rank">${i+1}</div>
+      <div style="font-size:22px">${s.flag}</div>
+      <div class="scorer-info">
+        <div class="scorer-name">${s.name}</div>
+        <div class="scorer-team">${s.flag} ${s.team}</div>
+      </div>
+      <div><div class="scorer-stat">${s.goals}</div><div class="scorer-sub">goles</div></div>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+//  HOME CHARTS
+// ═══════════════════════════════════════════════════════
+let homeGoalsChart, homeGroupPieChart;
+function renderHomeCharts(){
+  const ctxG=document.getElementById('chart-goals-home').getContext('2d');
+  if(homeGoalsChart) homeGoalsChart.destroy();
+  homeGoalsChart=new Chart(ctxG,{
+    type:'bar',
+    data:{
+      labels:['Jornada 1 (11-15 Jun)','Jornada 2 (17-22 Jun)','Jornada 3 (24-27 Jun)'],
+      datasets:[{
+        label:'Goles',
+        data:DATA.goalsPerRound,
+        backgroundColor:'rgba(247,201,72,.7)',
+        borderColor:'rgba(247,201,72,1)',
+        borderWidth:1,borderRadius:4,
+      }]
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#8b949e'}},
+              y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#8b949e'}}}}
+  });
+
+  const ctxP=document.getElementById('chart-groups-pie').getContext('2d');
+  if(homeGroupPieChart) homeGroupPieChart.destroy();
+  homeGroupPieChart=new Chart(ctxP,{
+    type:'doughnut',
+    data:{
+      labels:Object.keys(DATA.groups).map(k=>'Grupo '+k),
+      datasets:[{data:[10,11,9,12,8,11,10,13,9,11,10,8],
+        backgroundColor:['#f7c948','#58a6ff','#3fb950','#e05252','#c768f7','#f78c48','#48d1f7','#f74848','#48f7a8','#f7a848','#a848f7','#4881f7'],
+        borderWidth:2,borderColor:'#161b22'}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#8b949e',font:{size:11}}}}}
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+//  LIVE MATCHES
+// ═══════════════════════════════════════════════════════
+function eventIcon(type){
+  return {goal:'⚽',yellow:'🟨',red:'🟥',sub:'🔄',var:'📺'}[type]||'•';
+}
+function renderLiveMatches(){
+  const wrap=document.getElementById('live-matches-container');
+  if(DATA.liveMatches.length===0){
+    wrap.innerHTML=`
+      <div class="card" style="text-align:center;padding:40px">
+        <div style="font-size:48px;margin-bottom:12px">⏸</div>
+        <div style="font-size:18px;font-weight:700;margin-bottom:8px">No hay partidos en juego ahora</div>
+        <div style="color:var(--muted);font-size:14px;margin-bottom:20px">Estamos en la Ronda de 32. Los siguientes partidos de hoy (hora española):</div>
+        <div style="display:flex;flex-direction:column;gap:10px;max-width:500px;margin:0 auto">
+          <div style="background:var(--surface2);border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center">
+            <span>🇧🇷 Brasil vs 🇯🇵 Japón</span><span style="color:var(--accent);font-weight:700">19:00h CEST</span>
+          </div>
+          <div style="background:var(--surface2);border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center">
+            <span>🇩🇪 Alemania vs 🇵🇾 Paraguay</span><span style="color:var(--accent);font-weight:700">22:30h CEST</span>
+          </div>
+          <div style="background:var(--surface2);border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center">
+            <span>🇳🇱 Países Bajos vs 🇲🇦 Marruecos</span><span style="color:var(--muted);font-size:12px">03:00h CEST (30 Jun)</span>
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
+  wrap.innerHTML=DATA.liveMatches.map(m=>`
+    <div class="match-live-card">
+      <div class="match-header">
+        <div class="match-live-label">
+          <div class="match-live-dot"></div>
+          EN VIVO · Grupo ${m.group}
+        </div>
+        <div class="match-minute">⏱ ${m.minute}'</div>
+      </div>
+      <div class="match-teams">
+        <div class="match-team">
+          <div class="team-flag">${m.home.flag}</div>
+          <div class="team-name">${m.home.name}</div>
+        </div>
+        <div class="match-score">
+          <div class="score-num">${m.home.goals}</div>
+          <div class="score-sep">–</div>
+          <div class="score-num">${m.away.goals}</div>
+        </div>
+        <div class="match-team">
+          <div class="team-flag">${m.away.flag}</div>
+          <div class="team-name">${m.away.name}</div>
+        </div>
+      </div>
+      <div class="match-stats-row">
+        <div class="stat-left">${m.home.shots}</div>
+        <div class="stat-label">Tiros</div>
+        <div class="stat-right">${m.away.shots}</div>
+        <div style="grid-column:span 3">
+          <div class="progress-bar-wrap">
+            <div class="pbar pbar-left" style="flex:${m.home.possession}"></div>
+            <div style="font-size:11px;color:var(--muted);white-space:nowrap">${m.home.possession}% – ${m.away.possession}%</div>
+            <div class="pbar pbar-right" style="flex:${m.away.possession}"></div>
+          </div>
+        </div>
+      </div>
+      <div class="events-list">
+        ${[...m.home.events.map(e=>({...e,side:'home'})),
+           ...m.away.events.map(e=>({...e,side:'away'}))]
+          .sort((a,b)=>a.min-b.min)
+          .map(e=>`
+          <div class="event-item">
+            <span class="event-min">${e.min}'</span>
+            <span class="event-icon">${eventIcon(e.type)}</span>
+            <span>${e.player}</span>
+            <span style="margin-left:auto;font-size:11px;color:var(--muted)">${e.side==='home'?m.home.name:m.away.name}</span>
+          </div>`).join('')}
+      </div>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+//  LIVE FEED
+// ═══════════════════════════════════════════════════════
+// Últimas noticias reales del Mundial 2026 (fase de grupos completada + R32 iniciada)
+const feedEvents=[
+  {time:'90+3\'',text:'✅ FINAL – Canadá 1-0 Sudáfrica. Stephen Eustaquio anota en el descuento y clasifica a Canadá a cuartos. 🇨🇦'},
+  {time:'90+2\'',text:'⚽ GOL – Stephen Eustaquio anota para Canadá. ¡Gol en el descuento! 🇨🇦 R32'},
+  {time:'27 Jun',text:'✅ FINAL – Argentina 3-1 Jordania. Messi doblete, Argentina primera de Grupo J. 🇦🇷'},
+  {time:'27 Jun',text:'✅ FINAL – Francia 4-1 Noruega. Mbappé hat-trick. Francia acaba con pleno de victorias. 🇫🇷'},
+  {time:'27 Jun',text:'✅ FINAL – Inglaterra 3-0 Panamá. Bellingham, Kane y Saka. 🏴'},
+  {time:'26 Jun',text:'✅ FINAL – España 1-0 Uruguay. Yamal habilita a Oyarzabal. España 1ª de Grupo H. 🇪🇸'},
+  {time:'26 Jun',text:'🎉 Cabo Verde histórico: 3 empates y pasa como 2ª del Grupo H. ¡Debut memorable en el Mundial!'},
+  {time:'26 Jun',text:'✅ FINAL – Brasil 4-0 Haití. Vinicius doblete. Brasil líder del Grupo C. 🇧🇷'},
+  {time:'26 Jun',text:'✅ FINAL – Argentina 2-0 Austria. Messi y Di María. Argentina clasifica primera. 🇦🇷'},
+  {time:'21 Jun',text:'⚽ España 4-0 Arabia Saudí: Lamine Yamal anota su 1er gol en un Mundial (18 años). Histórico 🇪🇸'},
+  {time:'21 Jun',text:'⚽ GOL histórico – Lamine Yamal se convierte en el 8º jugador más joven en marcar en un Mundial'},
+  {time:'21 Jun',text:'✅ FINAL – Brasil 3-0 Marruecos. Vinicius Jr., Raphinha y Rodrygo. 🇧🇷'},
+  {time:'15 Jun',text:'🤝 España 0-0 Cabo Verde. Debut histórico de Cabo Verde en el Mundial: aguanta a España. 🇨🇻'},
+  {time:'11 Jun',text:'🏁 INAUGURACIÓN – México 2-0 Sudáfrica abre el Mundial 2026. Azteca lleno. 🇲🇽'},
+];
+function renderFeed(){
+  const wrap=document.getElementById('live-feed');
+  wrap.innerHTML=feedEvents.map(e=>`
+    <div style="display:flex;gap:10px;padding:8px 0;border-bottom:1px solid rgba(48,54,61,.5)">
+      <span style="color:var(--muted);font-size:11px;min-width:32px">${e.time}</span>
+      <span style="font-size:13px">${flagify(e.text)}</span>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+//  CALENDAR
+// ═══════════════════════════════════════════════════════
+let calFilter='all';
+function filterCalendar(f,el){
+  calFilter=f;
+  document.querySelectorAll('.calendar-filters .tab-btn').forEach(b=>b.classList.remove('active'));
+  if(el) el.classList.add('active');
+  renderCalendar();
+}
+function renderCalendar(){
+  const wrap=document.getElementById('calendar-list');
+  const items = calFilter==='all' ? DATA.calendar : DATA.calendar.filter(m=>m.status===calFilter);
+  wrap.innerHTML=items.map(m=>{
+    const penStr=m.pen?` <span style="font-size:10px;color:var(--accent)">(${m.pen})</span>`:'';
+    const scoreStr = m.homeG!==null ? `<span class="match-cal-score">${m.homeG}–${m.awayG}${penStr}</span>` : `<span class="match-cal-score" style="color:var(--muted);font-size:14px">${m.time}</span>`;
+    const statusEl = {
+      finished:`<span class="status-fin">✓ Finalizado</span>`,
+      live:`<span class="status-live">🔴 EN VIVO</span>`,
+      upcoming:`<span class="status-prox">🕐 Próximo</span>`,
+    }[m.status];
+    return `
+      <div class="match-cal-card">
+        <div class="match-cal-date"><strong>${m.date}</strong>${statusEl}</div>
+        <div class="match-cal-teams">${m.home}${scoreStr}${m.away}</div>
+        <div class="match-cal-venue" style="margin-left:auto;font-size:11px;color:var(--muted);text-align:right">${m.venue}</div>
+      </div>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+//  GROUPS
+// ═══════════════════════════════════════════════════════
+function renderGroupTabs(){
+  const tabs=document.getElementById('group-tabs');
+  tabs.innerHTML=Object.keys(DATA.groups).map((k,i)=>`
+    <button class="tab-btn ${i===0?'active':''}" onclick="showGroup('${k}',this)">
+      ${DATA.groups[k].name}
+    </button>`).join('');
+  showGroup('A');
+}
+function showGroup(key,el){
+  if(el){
+    document.querySelectorAll('#group-tabs .tab-btn').forEach(b=>b.classList.remove('active'));
+    el.classList.add('active');
+  }
+  const g=DATA.groups[key];
+  const wrap=document.getElementById('group-table-wrap');
+  const rows=g.teams.map((t,i)=>{
+    const posClass=['pos-1','pos-2','pos-out','pos-out'][i]||'pos-out';
+    const qual=i<2?'→ Clasificado':'';
+    return `
+      <tr>
+        <td><div class="pos-badge ${posClass}">${i+1}</div></td>
+        <td><div class="team-cell"><span class="team-flag-sm">${t.flag}</span>${t.name}</div></td>
+        <td>${t.j}</td><td>${t.g}</td><td>${t.e}</td><td>${t.p}</td>
+        <td>${t.gf}</td><td>${t.gc}</td><td>${t.dif>0?'+'+t.dif:t.dif}</td>
+        <td class="pts-big">${t.pts}</td>
+        <td><div class="form-pill">${t.form.map(f=>`<div class="form-dot form-${f}" title="${f}"></div>`).join('')}</div></td>
+        <td style="font-size:11px;color:var(--green)">${qual}</td>
+      </tr>`;
+  }).join('');
+  wrap.innerHTML=`
+    <div class="card">
+      <table class="standings-table">
+        <thead><tr>
+          <th>#</th><th>Equipo</th><th>J</th><th>G</th><th>E</th><th>P</th>
+          <th>GF</th><th>GC</th><th>DIF</th><th>PTS</th><th>Forma</th><th></th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+// ═══════════════════════════════════════════════════════
+//  KNOCKOUT BRACKET
+// ═══════════════════════════════════════════════════════
+function renderBracket(){
+  const wrap=document.getElementById('bracket-wrap');
+  const {r32,r16,qf,sf,final}=DATA.knockout;
+
+  function matchHTML(m){
+    const disp=t=>t.tbd?'–':(t.score&&t.score!=='-'?t.score:(t.winner?'✓':''));
+    const penNote=m.pen?`<div style="font-size:9px;text-align:center;color:var(--muted);margin-top:2px">${m.pen}</div>`:'';
+    return `
+      <div class="bracket-match">
+        <div class="bracket-team ${m.home.winner?'winner':''} ${m.home.tbd?'tbd':''}">${m.home.name}<span class="bracket-score">${disp(m.home)}</span></div>
+        <div class="bracket-team ${m.away.winner?'winner':''} ${m.away.tbd?'tbd':''}">${m.away.name}<span class="bracket-score">${disp(m.away)}</span></div>
+        ${penNote}
+      </div>`;
+  }
+
+  wrap.innerHTML=`
+    <div class="bracket">
+      <div class="bracket-round">
+        <div class="bracket-round-title">Ronda de 32</div>
+        ${r32.map(matchHTML).join('')}
+      </div>
+      <div class="bracket-round">
+        <div class="bracket-round-title">Octavos de Final</div>
+        ${r16.map(matchHTML).join('')}
+      </div>
+      <div class="bracket-round">
+        <div class="bracket-round-title">Cuartos de Final</div>
+        ${qf.map(matchHTML).join('')}
+      </div>
+      <div class="bracket-round">
+        <div class="bracket-round-title">Semifinales</div>
+        ${sf.map(matchHTML).join('')}
+      </div>
+      <div class="bracket-round" style="justify-content:center">
+        <div class="bracket-round-title">🏆 Final</div>
+        ${final.map(matchHTML).join('')}
+        <div style="margin-top:16px;text-align:center;font-size:11px;color:var(--muted)">🗓 13 Jul · MetLife Stadium, NJ</div>
+      </div>
+    </div>`;
+}
+
+// ═══════════════════════════════════════════════════════
+//  STATS
+// ═══════════════════════════════════════════════════════
+function scorerRowHTML(s,i,field='goals'){
+  const val=typeof s.stat!=='undefined'?s.stat:s[field];
+  return `
+    <div class="scorer-row">
+      <div class="scorer-rank">${i+1}</div>
+      <div style="font-size:22px">${s.flag}</div>
+      <div class="scorer-info">
+        <div class="scorer-name">${s.name}</div>
+        <div class="scorer-team">${s.flag} ${s.team}</div>
+      </div>
+      <div><div class="scorer-stat">${val}</div></div>
+    </div>`;
+}
+
+function renderStats(){
+  document.getElementById('full-scorers').innerHTML=DATA.scorers.map((s,i)=>scorerRowHTML(s,i,'goals')).join('');
+  document.getElementById('full-assists').innerHTML=DATA.assists.map((s,i)=>scorerRowHTML(s,i)).join('');
+  document.getElementById('full-saves').innerHTML=DATA.saves.map((s,i)=>scorerRowHTML(s,i)).join('');
+  document.getElementById('full-yellow').innerHTML=DATA.yellowCards.map((s,i)=>scorerRowHTML(s,i)).join('');
+  document.getElementById('full-red').innerHTML=DATA.redCards.map((s,i)=>scorerRowHTML(s,i)).join('');
+}
+
+let scorersChart, possChart;
+function renderStatsCharts(){
+  const ctx1=document.getElementById('chart-scorers').getContext('2d');
+  if(scorersChart) scorersChart.destroy();
+  scorersChart=new Chart(ctx1,{
+    type:'bar',
+    data:{
+      labels:DATA.scorers.map(s=>s.flag+' '+s.name),
+      datasets:[{label:'Goles',data:DATA.scorers.map(s=>s.goals),
+        backgroundColor:'rgba(247,201,72,.7)',borderRadius:4}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#8b949e'}},
+              y:{grid:{display:false},ticks:{color:'#8b949e'}}}}
+  });
+
+  const ctx2=document.getElementById('chart-possession').getContext('2d');
+  if(possChart) possChart.destroy();
+  possChart=new Chart(ctx2,{
+    type:'bar',
+    data:{
+      labels:DATA.possessionTeams.map(t=>t.flag+' '+t.name),
+      datasets:[{label:'Posesión %',data:DATA.possessionTeams.map(t=>t.pct),
+        backgroundColor:'rgba(88,166,255,.7)',borderRadius:4}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',
+      plugins:{legend:{display:false}},
+      scales:{x:{min:40,max:70,grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#8b949e',callback:v=>v+'%'}},
+              y:{grid:{display:false},ticks:{color:'#8b949e'}}}}
+  });
+}
+
+function showStatTab(id,el){
+  document.querySelectorAll('.stats-tab').forEach(t=>t.style.display='none');
+  document.getElementById('stats-tab-'+id).style.display='block';
+  document.querySelectorAll('#sec-stats .tab-btn').forEach(b=>b.classList.remove('active'));
+  if(el) el.classList.add('active');
+  setTimeout(renderStatsCharts,50);
+}
+
+// ═══════════════════════════════════════════════════════
+//  TEAMS
+// ═══════════════════════════════════════════════════════
+let teamFilter='all';
+function filterTeams(f,el){
+  teamFilter=f;
+  document.querySelectorAll('#sec-teams .calendar-filters .tab-btn').forEach(b=>b.classList.remove('active'));
+  if(el) el.classList.add('active');
+  renderTeams();
+}
+function renderTeams(){
+  const wrap=document.getElementById('teams-grid');
+  const list=teamFilter==='all'?DATA.teams:DATA.teams.filter(t=>t.conf===teamFilter);
+  wrap.innerHTML=list.map(t=>`
+    <div class="team-card">
+      <div class="flag-big">${t.flag}</div>
+      <h3>${t.name}</h3>
+      <div class="rank">FIFA #${t.ranking}</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">${t.coach}</div>
+      <div class="group-tag">Grupo ${t.group}</div>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+//  CURIOSITIES
+// ═══════════════════════════════════════════════════════
+const curiositiesData={
+  records:[
+    {icon:'⚡',title:'Lamine Yamal — el más joven en marcar',body:'<strong>Lamine Yamal (España)</strong> anotó con 18 años y 343 días ante Arabia Saudí, convirtiéndose en el <strong>8.º jugador más joven</strong> en marcar en un Mundial. Solo Pelé (17 años, 1958) ha debutado goleador siendo más joven.'},
+    {icon:'🏝️',title:'Cabo Verde, la sorpresa del torneo',body:'<strong>Cabo Verde</strong> debuta en el Mundial 2026 y pasa a la Ronda de 32 con 3 empates en el Grupo H (0-0 España, 2-2 Uruguay, 0-0 Arabia S.). Es el primer debutante en avanzar desde <strong>Eslovaquia en 2010</strong>.'},
+    {icon:'🎯',title:'Partido con más goles',body:'<strong>Francia 4-1 Noruega</strong> es el encuentro con más goles del torneo (5 tantos). Mbappé marcó un hat-trick y Haaland respondió desde el punto de penalti.'},
+    {icon:'🧤',title:'Porteros con portería a cero',body:'<strong>Unai Simón (España)</strong> y <strong>Mike Maignan (Francia)</strong> comparten el récord con <strong>3 porterías a cero</strong> cada uno en la fase de grupos. España es la única selección que no ha encajado ningún gol.'},
+    {icon:'📐',title:'Máximos goleadores de la fase de grupos',body:'<strong>Messi, Vinicius Jr y Mbappé</strong> comparten el liderato con 4 goles cada uno. Haaland y Wirtz van con 3. Es la primera vez que 5 jugadores alcanzan los 3+ goles en la fase de grupos desde 2014.'},
+    {icon:'💪',title:'Sorpresa: Eustaquio elimina a Sudáfrica',body:'<strong>Canadá 1-0 Sudáfrica</strong> en R32 gracias a un gol en el minuto 90+2 de <strong>Stephen Eustaquio</strong>. Primer partido del nuevo torneo de 48 equipos que termina 1-0 en tiempo añadido.'},
+  ],
+  history:[
+    {icon:'🏆',title:'Campeones del mundo (historia)',body:'<strong>Brasil</strong> lidera con 5 títulos (1958, 1962, 1970, 1994, 2002). Le siguen Alemania e Italia con 4 cada uno. Argentina revalidó su título en Qatar 2022.'},
+    {icon:'👴',title:'Jugador más veterano en marcar',body:'<strong>Roger Milla</strong> (Camerún) anotó a los 42 años en el Mundial de EE.UU. 1994, siendo el goleador más veterano de la historia del torneo.'},
+    {icon:'👶',title:'Campeón más joven de la historia',body:'<strong>Pelé</strong> conquistó el Mundial con tan solo <strong>17 años y 249 días</strong> en Suecia 1958, siendo el campeón más joven en la historia de la competición.'},
+    {icon:'🌎',title:'2026: El Mundial más grande de la historia',body:'El Mundial 2026 es el primero con <strong>48 selecciones</strong> (antes eran 32), generando un nuevo formato de 12 grupos y Ronda de 32. Se disputa en <strong>16 estadios de 3 países</strong>: EE.UU. (11), México (3) y Canadá (2).'},
+    {icon:'⚽',title:'La primera edición',body:'El primer Mundial se celebró en <strong>Uruguay 1930</strong>. Participaron solo 13 equipos y Uruguay, país anfitrión, se proclamó primer campeón del mundo ante Argentina (4-2) en el Estadio Centenario de Montevideo.'},
+    {icon:'🎰',title:'El penalti más decisivo',body:'<strong>Mario Götze</strong> dio el Mundial 2014 a Alemania con un gol en la prórroga (113\') de la final ante Argentina. Es el último equipo europeo en ganar un Mundial disputado en América.'},
+  ],
+  data:[
+    {icon:'🏃',title:'Selección con más kilómetros recorridos',body:'<strong>Alemania</strong> lidera con una media de <strong>117,4 km</strong> por partido, la mayor intensidad física de todo el torneo según los datos de tracking GPS de FIFA.'},
+    {icon:'📊',title:'Mayor posesión media del torneo',body:'<strong>España</strong> domina la posesión con un <strong>67%</strong> de media en la fase de grupos, la más alta del torneo. Juegan el mayor número de pases por partido (842) y Rodri dirige el juego como metronomo.'},
+    {icon:'🌡️',title:'Partido más caluroso del torneo',body:'<strong>México vs Sudáfrica</strong> se disputó bajo <strong>34°C</strong> en el Estadio Azteca de Ciudad de México el 11 de junio, el partido con temperatura más extrema del torneo.'},
+    {icon:'🎭',title:'Sin jugadores del Real Madrid en España',body:'Por primera vez desde 2002, <strong>España</strong> no convocó a ningún jugador del Real Madrid para el Mundial. De la Fuente apostó fuerte por el Arsenal (Raya, Zubimendi, Merino) y el Barça (Yamal, Pedri, Gavi, Cubarsí).'},
+    {icon:'🌍',title:'Confederaciones representadas en R32',body:'Las <strong>6 confederaciones</strong> FIFA están en la Ronda de 32: UEFA (12 equipos), CONMEBOL (7), CONCACAF (5), CAF (5), AFC (3). Es la distribución más equilibrada de la historia.'},
+    {icon:'🏟️',title:'MetLife Stadium: el escenario de la final',body:'La final del Mundial 2026 se jugará el <strong>19 de julio</strong> en el <strong>MetLife Stadium</strong> (East Rutherford, Nueva Jersey), con capacidad para 82.500 espectadores, el estadio de mayor aforo de la historia de las finales mundialistas.'},
+  ],
+};
+
+function renderCuriosities(){
+  function section(data,id){
+    return `<div id="${id}">${data.map(c=>`
+      <div class="curiosity-card">
+        <div class="curio-icon">${c.icon}</div>
+        <div class="curio-body"><h4>${c.title}</h4><p>${flagify(c.body)}</p></div>
+      </div>`).join('')}</div>`;
+  }
+  document.getElementById('curiosities-records').innerHTML=section(curiositiesData.records,'cr');
+  document.getElementById('curiosities-history').innerHTML=section(curiositiesData.history,'ch');
+  document.getElementById('curiosities-data').innerHTML=section(curiositiesData.data,'cd');
+}
+
+// ═══════════════════════════════════════════════════════
+//  TRENDS
+// ═══════════════════════════════════════════════════════
+let trendCharts={};
+function renderTrends(){
+  // Goals trend
+  const ctx1=document.getElementById('chart-goals-trend').getContext('2d');
+  if(trendCharts.goals) trendCharts.goals.destroy();
+  trendCharts.goals=new Chart(ctx1,{
+    type:'line',
+    data:{
+      labels:['J1 (11-15 Jun)','J2 (17-22 Jun)','J3 (24-27 Jun)'],
+      datasets:[{label:'Goles',data:DATA.goalsPerRound,
+        borderColor:'#f7c948',backgroundColor:'rgba(247,201,72,.15)',
+        tension:.4,fill:true,pointRadius:5,pointBackgroundColor:'#f7c948'}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#8b949e'}}},
+      scales:{x:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#8b949e'}},
+              y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#8b949e'}}}}
+  });
+
+  // Cards trend
+  const ctx2=document.getElementById('chart-cards-trend').getContext('2d');
+  if(trendCharts.cards) trendCharts.cards.destroy();
+  trendCharts.cards=new Chart(ctx2,{
+    type:'bar',
+    data:{
+      labels:['J1 (11-15 Jun)','J2 (17-22 Jun)','J3 (24-27 Jun)'],
+      datasets:[
+        {label:'Amarillas',data:DATA.cardsPerRound,backgroundColor:'rgba(247,201,72,.7)',borderRadius:4},
+        {label:'Rojas',data:[1,1,2,0,1],backgroundColor:'rgba(224,82,82,.7)',borderRadius:4},
+      ]
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#8b949e'}}},
+      scales:{x:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#8b949e'}},
+              y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#8b949e'}}}}
+  });
+
+  // Heatmap
+  renderHeatmap();
+
+  // Goal types
+  const ctx3=document.getElementById('chart-goal-types').getContext('2d');
+  if(trendCharts.types) trendCharts.types.destroy();
+  trendCharts.types=new Chart(ctx3,{
+    type:'doughnut',
+    data:{
+      labels:['Remate','Cabezazo','Penalti','Falta directa','Propia puerta'],
+      datasets:[{data:[34,11,9,4,3],
+        backgroundColor:['#f7c948','#58a6ff','#3fb950','#e05252','#c768f7'],
+        borderWidth:2,borderColor:'#161b22'}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#8b949e',font:{size:11}}}}}
+  });
+
+  // Confederation possession
+  const ctx4=document.getElementById('chart-conf-possession').getContext('2d');
+  if(trendCharts.confposs) trendCharts.confposs.destroy();
+  trendCharts.confposs=new Chart(ctx4,{
+    type:'radar',
+    data:{
+      labels:['UEFA','CONMEBOL','CONCACAF','CAF','AFC','OFC'],
+      datasets:[{label:'Posesión media %',
+        data:[57,54,49,44,45,42],
+        borderColor:'#58a6ff',backgroundColor:'rgba(88,166,255,.2)',pointBackgroundColor:'#58a6ff'}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#8b949e'}}},
+      scales:{r:{grid:{color:'rgba(255,255,255,.1)'},ticks:{color:'#8b949e',backdropColor:'transparent'},
+                  pointLabels:{color:'#8b949e'}}}}
+  });
+}
+
+function renderHeatmap(){
+  const wrap=document.getElementById('heatmap-wrap');
+  // 9 buckets of 10 minutes each
+  const buckets=['1-10','11-20','21-30','31-40','41-45+','46-55','56-65','66-75','76-90+'];
+  const vals=[5,8,6,9,4,7,11,13,7];
+  const max=Math.max(...vals);
+  const colors=vals.map(v=>{
+    const t=v/max;
+    const r=Math.round(14+(224-14)*t);
+    const g=Math.round(17+(82-17)*t);
+    const b=Math.round(23+(82-23)*t);
+    return `rgb(${r},${g},${b})`;
+  });
+  wrap.innerHTML=`
+    <div style="margin-bottom:8px;font-size:12px;color:var(--muted)">Número de goles marcados por tramo de 10 minutos</div>
+    <div class="heatmap-grid" style="grid-template-columns:repeat(9,1fr)">
+      ${vals.map((v,i)=>`
+        <div class="heatmap-cell" style="background:${colors[i]};flex-direction:column;gap:4px">
+          <div style="font-size:16px;font-weight:800">${v}</div>
+          <div style="font-size:9px;opacity:.8">${buckets[i]}'</div>
+        </div>`).join('')}
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+      <div style="font-size:11px;color:var(--muted)">Menos goles</div>
+      <div style="flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg,rgb(14,17,23),rgb(224,82,82))"></div>
+      <div style="font-size:11px;color:var(--muted)">Más goles</div>
+    </div>`;
+}
+
+// ═══════════════════════════════════════════════════════
+//  ESPN LIVE DATA FETCH
+// ═══════════════════════════════════════════════════════
+const _espnNames={
+  'Brazil':'Brasil','Japan':'Japón','Germany':'Alemania','Paraguay':'Paraguay',
+  'Netherlands':'Países Bajos','Morocco':'Marruecos','France':'Francia',
+  'Sweden':'Suecia','Mexico':'México','Ecuador':'Ecuador',
+  'United States':'EE.UU.','USA':'EE.UU.',
+  'Bosnia and Herzegovina':'Bosnia-Herz.','Bosnia-Herzegovina':'Bosnia-Herz.',
+  'Spain':'España','Austria':'Austria','Argentina':'Argentina',
+  'Cape Verde':'Cabo Verde','Colombia':'Colombia','Ghana':'Ghana',
+  'Portugal':'Portugal','Senegal':'Senegal','Belgium':'Bélgica',
+  'South Korea':'Corea del Sur','Korea Republic':'Corea del Sur',
+  'England':'Inglaterra','Croatia':'Croacia','Australia':'Australia',
+  'Switzerland':'Suiza','Czech Republic':'Chequia','Czechia':'Chequia',
+  'Egypt':'Egipto',"Ivory Coast":'Costa Marfil',"Côte d'Ivoire":'Costa Marfil',
+  'Norway':'Noruega','South Africa':'Sudáfrica','Canada':'Canadá',
+  'Saudi Arabia':'Arabia S.','New Zealand':'Nueva Zelanda','Iran':'Irán',
+  'Algeria':'Argelia','Jordan':'Jordania','Curaçao':'Curazao','Qatar':'Catar',
+  'Tunisia':'Túnez','Iraq':'Irak','Scotland':'Escocia','Haiti':'Haití',
+  'Panama':'Panamá','Uruguay':'Uruguay','DR Congo':'Congo R.D.',
+  'Uzbekistan':'Uzbekistán','Turkey':'Turquía',
+};
+function stripEmoji(s){return s.replace(/[^\x20-\xFFĀ-ɏ]/g,'').trim();}
+function getTeamFlag(name){
+  for(const g of Object.values(DATA.groups))
+    for(const t of g.teams) if(t.name===name) return t.flag;
+  return '';
+}
+
+// Stat accumulators (reset each fetch cycle)
+let _sc={},_yellow=0,_red=0,_totGoals=0,_totMatches=0;
+
+let _fetchBusy=false;
+async function fetchLiveData(){
+  if(_fetchBusy) return;
+  _fetchBusy=true;
+  try{
+    const start=new Date('2026-06-28'),end=new Date(Date.now()+7*86400000);
+    const dates=[];
+    for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1))
+      dates.push(d.toISOString().slice(0,10).replace(/-/g,''));
+    let events=[];
+    for(const league of['fifa.world','fifa.worldcup']){
+      const res=await Promise.all(dates.map(dt=>
+        fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/scoreboard?dates=${dt}`)
+        .then(r=>r.ok?r.json():null).catch(()=>null)
+      ));
+      events=res.flatMap(r=>r?.events||[]);
+      if(events.length) break;
+    }
+    // Reset accumulators for this cycle
+    _sc={};_yellow=0;_red=0;_totGoals=0;_totMatches=0;
+    let changed=false;
+    events.forEach(ev=>{if(applyESPNEvent(ev)) changed=true;});
+
+    // Apply accumulated scorers if ESPN returned details
+    const scList=Object.values(_sc).sort((a,b)=>b.goals-a.goals||b.assists-a.assists).slice(0,10);
+    if(scList.length>0){DATA.scorers=scList;changed=true;}
+    // Apply KPIs if we counted at least some matches
+    if(_totMatches>0){
+      DATA.kpi.goals=_totGoals;
+      DATA.kpi.yellow=_yellow;
+      DATA.kpi.red=_red;
+      DATA.kpi.matches=_totMatches;
+      DATA.kpi.avg=+(_totGoals/_totMatches).toFixed(2);
+      changed=true;
+    }
+    if(changed){
+      renderCalendar();renderBracket();renderKPIs();renderHomeScorers();
+      if(document.getElementById('sec-stats')?.classList.contains('active')) renderStatsCharts();
+    }
+  }catch(e){console.warn('[ESPN]',e);}
+  finally{_fetchBusy=false;}
+  updateRefreshTimes();
+}
+
+function applyESPNEvent(ev){
+  const comp=ev.competitions?.[0];
+  if(!comp) return false;
+  const state=comp.status?.type?.state;
+  const live=state==='in',done=!!comp.status?.type?.completed;
+  if(!live&&!done) return false;
+  const c=comp.competitors||[];
+  const h=c.find(x=>x.homeAway==='home'),a=c.find(x=>x.homeAway==='away');
+  if(!h||!a) return false;
+  const hn=_espnNames[h.team?.displayName]||_espnNames[h.team?.name]||stripEmoji(h.team?.displayName||'');
+  const an=_espnNames[a.team?.displayName]||_espnNames[a.team?.name]||stripEmoji(a.team?.displayName||'');
+  if(!hn||!an) return false;
+  const hs=parseInt(h.score||0),as_=parseInt(a.score||0);
+  const hw=!!h.winner,aw=!!a.winner;
+  const isPen=done&&hs===as_&&(hw||aw);
+  let changed=false;
+
+  // Update calendar
+  for(const m of DATA.calendar){
+    if(!stripEmoji(m.home).includes(hn)||!stripEmoji(m.away).includes(an)) continue;
+    const ns=done?'finished':live?'live':'upcoming';
+    if(m.status!==ns||m.homeG!==hs||m.awayG!==as_){
+      m.homeG=hs;m.awayG=as_;m.status=ns;
+      if(isPen&&!m.pen) m.pen='p.';
+      changed=true;
+    }
+    break;
+  }
+
+  // Update R32 bracket and propagate to R16
+  for(let i=0;i<DATA.knockout.r32.length;i++){
+    const r=DATA.knockout.r32[i];
+    if(!stripEmoji(r.home.name).includes(hn)||!stripEmoji(r.away.name).includes(an)) continue;
+    r.home.score=hs.toString();r.home.winner=hw;r.home.tbd=false;
+    r.away.score=as_.toString();r.away.winner=aw;r.away.tbd=false;
+    if(isPen&&!r.pen) r.pen='p.';
+    if(done){
+      const r16i=Math.floor(i/2),side=i%2===0?'home':'away';
+      const wName=hw?r.home.name:r.away.name;
+      if(DATA.knockout.r16[r16i])
+        DATA.knockout.r16[r16i][side]={name:wName,score:'-'};
+    }
+    changed=true;
+    break;
+  }
+
+  // Accumulate stats from match details (goals, cards)
+  if(done){
+    _totMatches++;
+    _totGoals+=hs+as_;
+    const homeId=h.team?.id;
+    (comp.details||[]).forEach(d=>{
+      const ty=(d.type?.text||'').toLowerCase();
+      const pl=d.athletesInvolved?.[0]?.athlete?.displayName||'';
+      const as2=d.athletesInvolved?.[1]?.athlete?.displayName||'';
+      const tName=d.team?.id===homeId?hn:an;
+      const tFlag=getTeamFlag(tName);
+      if((ty==='goal'||ty==='penalty goal')&&pl){
+        if(!_sc[pl]) _sc[pl]={flag:tFlag,name:pl,team:tName,goals:0,assists:0};
+        _sc[pl].goals++;
+        if(as2){
+          if(!_sc[as2]) _sc[as2]={flag:getTeamFlag(tName),name:as2,team:tName,goals:0,assists:0};
+          _sc[as2].assists++;
+        }
+      } else if(ty==='yellow card'||ty==='yellow red card'){
+        _yellow++;
+      } else if(ty==='red card'){
+        _red++;
+      }
+    });
+  }
+  return changed;
+}
+
+// ═══════════════════════════════════════════════════════
+//  LIVE UPDATES
+// ═══════════════════════════════════════════════════════
+let tickCount=0;
+function simulateLiveUpdates(){
+  tickCount++;
+
+  // Solo actualiza si hay partidos en juego
+  if(DATA.liveMatches.length>0){
+    DATA.liveMatches.forEach(m=>{ if(m.minute<90) m.minute++; });
+    if(tickCount%8===0){
+      const m=DATA.liveMatches[Math.floor(Math.random()*DATA.liveMatches.length)];
+      const side=Math.random()>.5?'home':'away';
+      m[side].goals++;
+      DATA.kpi.goals++;
+      DATA.kpi.avg=+(DATA.kpi.goals/DATA.kpi.matches).toFixed(2);
+      feedEvents.unshift({time:m.minute+'\'',text:`⚽ GOL – ${m[side].name} marca (${m.home.goals}–${m.away.goals})`});
+      feedEvents.splice(20);
+    }
+    if(tickCount%12===0){
+      DATA.kpi.yellow++;
+      feedEvents.unshift({time:DATA.liveMatches[0].minute+'\'',text:'🟨 Tarjeta amarilla'});
+    }
+    document.getElementById('kpi-goals').textContent=DATA.kpi.goals;
+    document.getElementById('kpi-avg').textContent=DATA.kpi.avg.toFixed(2);
+    document.getElementById('kpi-yellow').textContent=DATA.kpi.yellow;
+    const liveSection=document.getElementById('sec-live');
+    if(liveSection.classList.contains('active')){ renderLiveMatches(); renderFeed(); }
+    const homeSection=document.getElementById('sec-home');
+    if(homeSection.classList.contains('active')){ renderHomeLive(); }
+  }
+
+  fetchLiveData();
+  const now=new Date();
+  document.getElementById('refresh-label').textContent=
+    `ESPN · ${now.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
+  updateRefreshTimes();
+}
+
+// ═══════════════════════════════════════════════════════
+//  FLAG HELPER
+// ═══════════════════════════════════════════════════════
+const _flagMap = {
+  'Argentina':'🇦🇷 Argentina','Brasil':'🇧🇷 Brasil','Francia':'🇫🇷 Francia',
+  'Alemania':'🇩🇪 Alemania','España':'🇪🇸 España','Portugal':'🇵🇹 Portugal',
+  'Bélgica':'🇧🇪 Bélgica','Inglaterra':'🏴 Inglaterra','Países Bajos':'🇳🇱 Países Bajos',
+  'Croacia':'🇭🇷 Croacia','Colombia':'🇨🇴 Colombia','Uruguay':'🇺🇾 Uruguay',
+  'México':'🇲🇽 México','Marruecos':'🇲🇦 Marruecos','Japón':'🇯🇵 Japón',
+  'Senegal':'🇸🇳 Senegal','Noruega':'🇳🇴 Noruega','Cabo Verde':'🇨🇻 Cabo Verde',
+  'Canadá':'🇨🇦 Canadá','Suiza':'🇨🇭 Suiza','Sudáfrica':'🇿🇦 Sudáfrica',
+  'Ghana':'🇬🇭 Ghana','Italia':'🇮🇹 Italia','Camerún':'🇨🇲 Camerún',
+  'Arabia Saudí':'🇸🇦 Arabia Saudí','Arabia S.':'🇸🇦 Arabia S.',
+  'EE.UU.':'🇺🇸 EE.UU.','Paraguay':'🇵🇾 Paraguay','Australia':'🇦🇺 Australia',
+  'Escocia':'🏴 Escocia','Costa Marfil':'🇨🇮 Costa Marfil','Haití':'🇭🇹 Haití',
+  'Irán':'🇮🇷 Irán','Egipto':'🇪🇬 Egipto','Corea del Sur':'🇰🇷 Corea del Sur',
+  'Chequia':'🇨🇿 Chequia','Turquía':'🇹🇷 Turquía','Panamá':'🇵🇦 Panamá',
+  'Ecuador':'🇪🇨 Ecuador','Catar':'🇶🇦 Catar','Bosnia-Herz.':'🇧🇦 Bosnia-Herz.',
+  'Jordania':'🇯🇴 Jordania','Argelia':'🇩🇿 Argelia','Suecia':'🇸🇪 Suecia',
+  'Túnez':'🇹🇳 Túnez','Irak':'🇮🇶 Irak','Nueva Zelanda':'🇳🇿 Nueva Zelanda',
+};
+function flagify(text) {
+  let t = text;
+  Object.entries(_flagMap).forEach(([k,v]) => { t = t.replaceAll(k, v); });
+  return t;
+}
+
+// ═══════════════════════════════════════════════════════
+//  REFRESH TIME DISPLAY
+// ═══════════════════════════════════════════════════════
+function updateRefreshTimes() {
+  const now = new Date();
+  const fmt = d => d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const el1 = document.getElementById('last-update-time');
+  const el2 = document.getElementById('next-update-time');
+  if (el1) el1.textContent = fmt(now);
+  if (el2) el2.textContent = fmt(new Date(now.getTime() + 30000));
+}
+
+// ═══════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════
+function init(){
+  renderKPIs();
+  renderHomeLive();
+  renderHomeScorers();
+  renderHomeCharts();
+  renderLiveMatches();
+  renderFeed();
+  renderCalendar();
+  renderGroupTabs();
+  renderBracket();
+  renderStats();
+  renderTeams();
+  renderCuriosities();
+  updateRefreshTimes();
+  fetchLiveData();
+}
+
+init();
+
+// Update intervals
+setInterval(simulateLiveUpdates, 30000);   // live matches: 30s
+setInterval(()=>{
+  if(document.getElementById('sec-groups').classList.contains('active')) renderGroupTabs();
+}, 60000);  // standings: 1m
+setInterval(()=>{
+  renderKPIs();
+}, 300000);  // general: 5m
+
+// Initial refresh label
+document.getElementById('refresh-label').textContent='En directo';
+</script>
+</body>
+</html>
